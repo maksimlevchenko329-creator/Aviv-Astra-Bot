@@ -6,7 +6,7 @@ from telegram.ext import (
 
 from config import APP_NAME, APP_VERSION, BOT_TOKEN, OWNER_USER_IDS, LOG_LEVEL
 from database import init_db
-from registration import handle_registration_callback, start_registration
+from registration import handle_registration_callback
 from admin import handle_admin_callback
 from router import COMMANDS, handle_message, unknown_command
 from logger import handle_update as handle_business_update
@@ -29,13 +29,12 @@ def main():
 
     for name, handler in COMMANDS.items():
         app.add_handler(CommandHandler(name, handler))
-    app.add_handler(CommandHandler("register", start_registration))
     app.add_handler(MessageHandler(filters.COMMAND, unknown_command))
     app.add_handler(CallbackQueryHandler(handle_registration_callback, pattern=r"^reg:"))
     app.add_handler(CallbackQueryHandler(handle_admin_callback, pattern=r"^admin:"))
     app.add_handler(MessageHandler(filters.ALL, handle_message), group=1)
-    app.add_handler(TypeHandler(type(None), lambda u, c: None), group=2)  # reserved group; no-op
-    app.add_handler(TypeHandler(__import__("telegram").Update, handle_business_update), group=2)
+    from telegram import Update
+    app.add_handler(TypeHandler(Update, handle_business_update), group=2)
 
     logger.info("%s v%s starting; owners=%s; database=%s",
                 APP_NAME, APP_VERSION, len(OWNER_USER_IDS), __import__("config").DB_PATH)

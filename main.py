@@ -76,7 +76,7 @@ def main():
     app.add_handler(MessageHandler(filters.COMMAND, unknown_command))
     app.add_handler(CallbackQueryHandler(handle_registration_callback, pattern=r"^reg:"))
     app.add_handler(CallbackQueryHandler(handle_menu_callback, pattern=r"^menu:"))
-    app.add_handler(CallbackQueryHandler(handle_admin_callback, pattern=r"^admin:"))
+    app.add_handler(CallbackQueryHandler(handle_admin_callback, pattern=r"^admin:"))\n    app.add_error_handler(on_error)
     app.add_handler(MessageHandler(filters.ALL, handle_message), group=1)
     from telegram import Update
     app.add_handler(TypeHandler(Update, handle_business_update), group=2)

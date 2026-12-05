@@ -34,7 +34,7 @@ jobs:
           excluded = {".git", ".github"}
           with ZipFile("Aviv-Astra-v0.4.0.zip", "w", ZIP_DEFLATED) as archive:
               for path in sorted(root.rglob("*")):
-                  if not path.is_file() or any(part in excluded for part in path.parts):
+                  if not path.is_file() or any(part in excluded for part in path.parts) or path.name == "Aviv-Astra-v0.4.0.zip":
                       continue
                   if path.name.endswith((".pyc",)) or "__pycache__" in path.parts:
                       continue

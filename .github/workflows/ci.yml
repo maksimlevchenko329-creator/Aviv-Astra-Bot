@@ -32,9 +32,9 @@ jobs:
           from zipfile import ZipFile, ZIP_DEFLATED
           root = Path(".")
           excluded = {".git", ".github"}
-          with ZipFile("Aviv-Astra-v0.7.20.zip", "w", ZIP_DEFLATED) as archive:
+          with ZipFile("Aviv-Astra-v0.7.21.zip", "w", ZIP_DEFLATED) as archive:
               for path in sorted(root.rglob("*")):
-                  if not path.is_file() or any(part in excluded for part in path.parts) or path.name == "Aviv-Astra-v0.7.20.zip":
+                  if not path.is_file() or any(part in excluded for part in path.parts) or path.name == "Aviv-Astra-v0.7.21.zip":
                       continue
                   if path.name.endswith((".pyc",)) or "__pycache__" in path.parts:
                       continue
@@ -43,7 +43,7 @@ jobs:
       - name: Upload ZIP artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Aviv-Astra-v0.7.20-root-zip
-          path: Aviv-Astra-v0.7.20.zip
+          name: Aviv-Astra-v0.7.21-root-zip
+          path: Aviv-Astra-v0.7.21.zip
           if-no-files-found: error
           retention-days: 7

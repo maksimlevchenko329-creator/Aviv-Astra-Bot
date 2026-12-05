@@ -16,6 +16,7 @@ from functions.admin import handle_admin_callback
 from functions.router import COMMANDS, handle_message, unknown_command
 from functions.user import handle_menu_callback
 from functions.logger import handle_update as handle_business_update
+from functions.api import start_api_server
 
 logging.basicConfig(
     level=LOG_LEVEL,
@@ -77,6 +78,7 @@ def main():
         raise RuntimeError("OWNER_USER_IDS must contain at least one numeric Telegram ID.")
 
     init_db()
+    start_api_server()
     app = (
         Application.builder()
         .token(BOT_TOKEN)

@@ -1,6 +1,6 @@
 # 🌌 Aviv Astra
 
-**Version:** 0.7.18  
+**Version:** 0.7.19  
 **Runtime:** Python 3.11 / python-telegram-bot 22.8  
 **Target hosting:** Kerit Cloud (Python 3.9–3.12)
 
@@ -59,7 +59,7 @@ Blacklisted users receive a denial message at most once every five seconds. Pupi
 
 ## User commands
 
-- `/start`, `/menu` — main menu.
+- `/start`, `/menu` — main menu with inline colored buttons and a persistent reply keyboard. Both button types are routed to their matching sections.
 - `/profile` — profile and current Telegram avatar.
 - `/help` — command reference.
 - `/register` — start registration.
@@ -84,7 +84,7 @@ Connect the bot in Telegram Business settings and grant the necessary rights. Th
   - `access.py` — access checks and blacklist cooldown.
   - `registration.py` — registration flow and owner applications.
   - `admin.py` — owner moderation commands and approval callbacks.
-  - `user.py` — user-facing menus, profile and help.
+  - `user.py` — user-facing menus, colored button layouts, profile and HTML-formatted help.
   - `router.py` — command routing and message handling.
   - `logger.py` — Telegram Business Secretary.
 - `tests/` — automated tests.

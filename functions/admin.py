@@ -13,8 +13,7 @@ async def handle_admin_callback(update: Update, context: ContextTypes.DEFAULT_TY
         return False
     await query.answer()
     if not is_owner(update.effective_user.id if update.effective_user else None):
-        await query.edit_message_text("⛔ <b>Доступ запрещён</b>
-Управление доступно только владельцу.")
+        await query.edit_message_text("⛔ <b>Доступ запрещён</b>\nУправление доступно только владельцу.")
         return True
     _, action, raw_id = query.data.split(":")
     user_id = int(raw_id)
@@ -26,14 +25,12 @@ async def handle_admin_callback(update: Update, context: ContextTypes.DEFAULT_TY
         update_user(user_id, status="approved", status_until=None, restriction_reason=None)
         log_moderation(user_id, "approved")
         await context.bot.send_message(user_id, "✅ Ваша регистрация одобрена. Добро пожаловать в Aviv Astra! Используйте /menu.")
-        await query.edit_message_text(f"🟢 <b>Заявка одобрена</b>
-Пользователь: <code>{user_id}</code>")
+        await query.edit_message_text(f"🟢 <b>Заявка одобрена</b>\nПользователь: <code>{user_id}</code>")
     elif action == "reject":
         update_user(user_id, status="rejected", registration_step=None)
         log_moderation(user_id, "rejected")
         await context.bot.send_message(user_id, "❌ Ваша заявка отклонена. Если считаете это ошибкой, свяжитесь с владельцем.")
-        await query.edit_message_text(f"🔴 <b>Заявка отклонена</b>
-Пользователь: <code>{user_id}</code>")
+        await query.edit_message_text(f"🔴 <b>Заявка отклонена</b>\nПользователь: <code>{user_id}</code>")
     return True
 
 
@@ -42,8 +39,7 @@ async def pending_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         return
     rows = list_users("pending")
     if not rows:
-        await update.effective_message.reply_text("📭 <b>Новых заявок нет</b>
-Все обращения рассмотрены.")
+        await update.effective_message.reply_text("📭 <b>Новых заявок нет</b>\nВсе обращения рассмотрены.")
         return
     lines = ["🌌 <b>ОЖИДАЮЩИЕ ЗАЯВКИ</b>", "━━━━━━━━━━━━━━━━━━"]
     for row in rows:

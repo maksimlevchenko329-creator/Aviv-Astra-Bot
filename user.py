@@ -118,10 +118,24 @@ async def ping(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
 
     import time
-    from main import format_uptime
 
     started = context.application.bot_data.get("started_monotonic")
-    uptime = format_uptime(time.monotonic() - started) if started else "неизвестно"
+    if started:
+        total = max(0, int(time.monotonic() - started))
+        days, remainder = divmod(total, 86400)
+        hours, remainder = divmod(remainder, 3600)
+        minutes, seconds = divmod(remainder, 60)
+        parts = []
+        if days:
+            parts.append(f"{days} дн.")
+        if hours or days:
+            parts.append(f"{hours} ч.")
+        if minutes or hours or days:
+            parts.append(f"{minutes} мин.")
+        parts.append(f"{seconds} сек.")
+        uptime = " ".join(parts)
+    else:
+        uptime = "неизвестно"
 
     before_send = time.perf_counter()
     response = await update.effective_message.reply_text(

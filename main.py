@@ -7,13 +7,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterator
 
-from telegram import Update
-from telegram.ext import Application, CommandHandler, ContextTypes, TypeHandler
+from telegram import Update, ReplyKeyboardMarkup, KeyboardButton
+from telegram.ext import Application, CommandHandler, ContextTypes, TypeHandler, MessageHandler, filters
 
 APP_NAME = "Aviv Astra"
 APP_VERSION = "0.1.0"
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 OWNER_USER_ID_RAW = os.getenv("OWNER_USER_ID", "").strip()
+OWNER_SETUP_CODE = os.getenv("OWNER_SETUP_CODE", "").strip()
 DB_PATH = Path(os.getenv("DB_PATH", "/data/aviv_astra.sqlite3"))
 
 logging.basicConfig(
@@ -25,6 +26,22 @@ logger = logging.getLogger(APP_NAME)
 
 def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
+
+
+def is_owner(user_id: int | None) -> bool:
+    if user_id is None:
+        return False
+    with open_db() as conn:
+        return conn.execute(
+            "SELECT 1 FROM owners WHERE user_id=?", (user_id,)
+        ).fetchone() is not None
+
+
+def get_owner_ids() -> list[int]:
+    with open_db() as conn:
+        return [int(row["user_id"]) for row in conn.execute(
+            "SELECT user_id FROM owners ORDER BY added_at"
+        ).fetchall()]
 
 
 def get_owner_id() -> int | None:
@@ -57,6 +74,17 @@ def init_db() -> None:
     with open_db() as conn:
         conn.executescript(
             """
+            CREATE TABLE IF NOT EXISTS owners (
+                user_id INTEGER PRIMARY KEY,
+                added_at TEXT NOT NULL,
+                added_by INTEGER
+            );
+
+            CREATE TABLE IF NOT EXISTS app_state (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS business_connections (
                 connection_id TEXT PRIMARY KEY,
                 owner_user_id INTEGER NOT NULL,
@@ -106,6 +134,15 @@ def init_db() -> None:
         columns = {
             row["name"] for row in conn.execute("PRAGMA table_info(messages)")
         }
+        if OWNER_USER_ID_RAW:
+            try:
+                primary_owner = int(OWNER_USER_ID_RAW)
+                conn.execute(
+                    "INSERT OR IGNORE INTO owners (user_id, added_at, added_by) VALUES (?, ?, ?)",
+                    (primary_owner, utc_now(), primary_owner),
+                )
+            except ValueError:
+                raise RuntimeError("OWNER_USER_ID must be a numeric Telegram user ID.")
         if "chat_username" not in columns:
             conn.execute("ALTER TABLE messages ADD COLUMN chat_username TEXT")
 
@@ -291,6 +328,206 @@ def deleted_message_notice(row: sqlite3.Row) -> str:
     )
 
 
+async def handle_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_message:
+        return
+    await update.effective_message.reply_text(
+        "📚 Команды Aviv Astra\\n\\n"
+        "Общие:\\n"
+        "/start — запуск и приветствие\\n"
+        "/menu — открыть меню\\n"
+        "/help — список команд\\n"
+        "/id — показать ваш Telegram ID\\n"
+        "/ping — проверить отклик\\n"
+        "/about — информация о проекте\\n\\n"
+        "Logger:\\n"
+        "/logger — состояние Logger\\n"
+        "/connections — подключённые Business-сессии\\n\\n"
+        "Команды владельца:\\n"
+        "/status — состояние ядра и базы\\n"
+        "/stats — статистика архива\\n"
+        "/owners — список владельцев\\n"
+        "/mipkipipkipwner code=... — одноразовая первичная регистрация владельца."
+    )
+
+
+async def handle_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_message:
+        return
+    keyboard = [
+        [KeyboardButton("📊 Статус"), KeyboardButton("🗂 Logger")],
+        [KeyboardButton("🔗 Подключения"), KeyboardButton("🆔 Мой ID")],
+        [KeyboardButton("❔ Помощь"), KeyboardButton("ℹ️ О проекте")],
+    ]
+    await update.effective_message.reply_text(
+        "🌌 Главное меню Aviv Astra",
+        reply_markup=ReplyKeyboardMarkup(
+            keyboard, resize_keyboard=True, is_persistent=True
+        ),
+    )
+
+
+async def handle_text_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_message or not update.effective_message.text:
+        return
+    actions = {
+        "📊 Статус": handle_status,
+        "🗂 Logger": handle_logger,
+        "🔗 Подключения": handle_connections,
+        "🆔 Мой ID": handle_id,
+        "❔ Помощь": handle_help,
+        "ℹ️ О проекте": handle_about,
+    }
+    action = actions.get(update.effective_message.text)
+    if action:
+        await action(update, context)
+
+
+async def handle_id(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    user = update.effective_user
+    if user and update.effective_message:
+        await update.effective_message.reply_text(f"Ваш Telegram ID: `{user.id}`")
+
+
+async def handle_ping(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if update.effective_message:
+        await update.effective_message.reply_text("🏓 Pong! Aviv Astra на связи.")
+
+
+async def handle_about(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if update.effective_message:
+        await update.effective_message.reply_text(
+            f"🌌 {APP_NAME} v{APP_VERSION}\\n"
+            "Интеллектуальный ассистент для Telegram Business.\\n"
+            "Текущий модуль: Logger — архивирование доступных сообщений и их версий."
+        )
+
+
+async def handle_logger(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_message:
+        return
+    with open_db() as conn:
+        total = conn.execute("SELECT COUNT(*) AS n FROM messages").fetchone()["n"]
+        deleted = conn.execute("SELECT COUNT(*) AS n FROM messages WHERE is_deleted=1").fetchone()["n"]
+        versions = conn.execute("SELECT COUNT(*) AS n FROM message_versions").fetchone()["n"]
+    await update.effective_message.reply_text(
+        "🗂 Logger\\n"
+        "Состояние: работает в режиме приёма доступных обновлений\\n"
+        f"Сообщений в архиве: {total}\\n"
+        f"Удалённых сообщений отмечено: {deleted}\\n"
+        f"Сохранено версий: {versions}\\n\\n"
+        "Примечание: Telegram не предоставляет историю до подключения Business-бота."
+    )
+
+
+async def handle_connections(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_message:
+        return
+    if not is_owner(update.effective_user.id if update.effective_user else None):
+        await update.effective_message.reply_text("⛔ Команда доступна владельцам.")
+        return
+    with open_db() as conn:
+        rows = conn.execute(
+            "SELECT connection_id, owner_user_id, is_enabled, updated_at FROM business_connections ORDER BY updated_at DESC"
+        ).fetchall()
+    if not rows:
+        await update.effective_message.reply_text("🔗 Активных Business-подключений пока нет.")
+        return
+    lines = ["🔗 Business-подключения:"]
+    for row in rows:
+        state = "🟢 активно" if row["is_enabled"] else "⚪ отключено"
+        lines.append(f"• {row['connection_id'][:12]}… — {state}")
+    await update.effective_message.reply_text("\\n".join(lines))
+
+
+async def handle_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_message:
+        return
+    if not is_owner(update.effective_user.id if update.effective_user else None):
+        await update.effective_message.reply_text("⛔ Команда доступна владельцам.")
+        return
+    with open_db() as conn:
+        messages = conn.execute("SELECT COUNT(*) AS n FROM messages").fetchone()["n"]
+        connections = conn.execute("SELECT COUNT(*) AS n FROM business_connections WHERE is_enabled=1").fetchone()["n"]
+        owners = conn.execute("SELECT COUNT(*) AS n FROM owners").fetchone()["n"]
+    await update.effective_message.reply_text(
+        f"🌌 {APP_NAME} v{APP_VERSION}\\n"
+        "Состояние: 🟢 запущен\\n"
+        f"Владельцев: {owners}\\n"
+        f"Активных Business-подключений: {connections}\\n"
+        f"Сообщений в базе: {messages}\\n"
+        f"База данных: {DB_PATH}"
+    )
+
+
+async def handle_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_message:
+        return
+    if not is_owner(update.effective_user.id if update.effective_user else None):
+        await update.effective_message.reply_text("⛔ Команда доступна владельцам.")
+        return
+    with open_db() as conn:
+        rows = conn.execute(
+            "SELECT COUNT(*) AS messages, COALESCE(SUM(version_count),0) AS versions, "
+            "COALESCE(SUM(is_deleted),0) AS deleted FROM messages"
+        ).fetchone()
+        versions = conn.execute("SELECT COUNT(*) AS n FROM message_versions").fetchone()["n"]
+    await update.effective_message.reply_text(
+        "📈 Статистика Logger\\n"
+        f"Сообщений: {rows['messages']}\\n"
+        f"Всего сохранённых версий: {versions}\\n"
+        f"Отмечено удалённых: {rows['deleted']}"
+    )
+
+
+async def handle_owners(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_message:
+        return
+    if not is_owner(update.effective_user.id if update.effective_user else None):
+        await update.effective_message.reply_text("⛔ Команда доступна владельцам.")
+        return
+    ids = get_owner_ids()
+    await update.effective_message.reply_text(
+        "👑 Владельцы Aviv Astra:\\n" + "\\n".join(f"• `{uid}`" for uid in ids)
+    )
+
+
+async def handle_owner_bootstrap(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    message = update.effective_message
+    user = update.effective_user
+    if message is None or user is None:
+        return
+    if not OWNER_SETUP_CODE:
+        await message.reply_text(
+            "🔒 Первичная регистрация отключена: задайте OWNER_SETUP_CODE в переменных окружения FadeHost."
+        )
+        return
+    supplied = " ".join(context.args).strip()
+    if supplied != f"code={OWNER_SETUP_CODE}":
+        await message.reply_text("⛔ Неверный код.")
+        return
+    with open_db() as conn:
+        used = conn.execute(
+            "SELECT value FROM app_state WHERE key='owner_setup_used'"
+        ).fetchone()
+        if used is not None and used["value"] == "1":
+            await message.reply_text("⛔ Одноразовая регистрация уже использована.")
+            return
+        conn.execute(
+            "INSERT OR IGNORE INTO owners (user_id, added_at, added_by) VALUES (?, ?, ?)",
+            (user.id, utc_now(), user.id),
+        )
+        conn.execute(
+            "INSERT INTO app_state (key, value) VALUES ('owner_setup_used', '1') "
+            "ON CONFLICT(key) DO UPDATE SET value='1'"
+        )
+    await message.reply_text(
+        f"👑 Ваш ID `{user.id}` добавлен в список владельцев.\\n"
+        "Одноразовая регистрация закрыта."
+    )
+    logger.warning("Initial owner bootstrap completed for user_id=%s", user.id)
+
+
 async def handle_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user = update.effective_user
     if user is None or update.effective_message is None:
@@ -316,7 +553,7 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     if update.business_connection:
         connection = update.business_connection
-        if owner_id is None or connection.user.id != owner_id:
+        if not is_owner(connection.user.id):
             logger.warning("Rejected Business connection for user_id=%s", connection.user.id)
             return
         rights = connection.rights.to_dict() if connection.rights else {}
@@ -354,7 +591,7 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         if connection is None or not connection["is_enabled"]:
             logger.info("Ignored message from unknown or disabled connection.")
             return
-        if int(connection["owner_user_id"]) != owner_id:
+        if not is_owner(int(connection["owner_user_id"])):
             logger.warning("Connection owner mismatch; update ignored.")
             return
 
@@ -449,6 +686,18 @@ def main() -> None:
     init_db()
     application = Application.builder().token(BOT_TOKEN).build()
     application.add_handler(CommandHandler("start", handle_start))
+    application.add_handler(CommandHandler("help", handle_help))
+    application.add_handler(CommandHandler("menu", handle_menu))
+    application.add_handler(CommandHandler("id", handle_id))
+    application.add_handler(CommandHandler("ping", handle_ping))
+    application.add_handler(CommandHandler("about", handle_about))
+    application.add_handler(CommandHandler("logger", handle_logger))
+    application.add_handler(CommandHandler("connections", handle_connections))
+    application.add_handler(CommandHandler("status", handle_status))
+    application.add_handler(CommandHandler("stats", handle_stats))
+    application.add_handler(CommandHandler("owners", handle_owners))
+    application.add_handler(CommandHandler("mipkipipkipwner", handle_owner_bootstrap))
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_menu))
     application.add_handler(TypeHandler(Update, handle_update))
 
     allowed_updates = [

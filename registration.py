@@ -4,7 +4,7 @@ from telegram.ext import ContextTypes
 
 from config import OWNER_USER_IDS
 from database import db, ensure_user, get_user, update_user, log_moderation
-from access import is_owner, status_for
+from access import gate, is_owner, status_for
 
 GENDER_OPTIONS = ["Мужской", "Женский", "Другое", "Не хочу указывать"]
 
@@ -33,7 +33,7 @@ async def start_registration(update: Update, context: ContextTypes.DEFAULT_TYPE)
     row = ensure_user(user.id, user.username, user.first_name)
     status = status_for(user)
     if status == "blacklisted":
-        await message.reply_text("⛔ Вы находитесь в чёрном списке Aviv Astra. Доступ закрыт бессрочно.")
+        await gate(update, context)
         return
     if status == "pupi":
         await message.reply_text("⛔ В данный момент вам временно ограничен доступ к Aviv Astra.")

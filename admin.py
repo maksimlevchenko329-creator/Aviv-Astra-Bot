@@ -3,7 +3,7 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 
 from access import is_owner
-from database import db, get_user, update_user, list_users, log_moderation, now_iso
+from database import db, ensure_user, get_user, update_user, list_users, log_moderation, now_iso
 
 
 async def handle_admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
@@ -73,10 +73,8 @@ async def restrict_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     except ValueError:
         await update.effective_message.reply_text("USER_ID должен быть числом.")
         return
+    ensure_user(user_id, None, None)
     row = get_user(user_id)
-    if row is None:
-        await update.effective_message.reply_text("Пользователь ещё не взаимодействовал с ботом.")
-        return
     if mode == "blacklist":
         reason = " ".join(args[2:]) or "Не указана"
         update_user(user_id, status="blacklisted", status_until=None, restriction_reason=reason, registration_step=None)

@@ -4,8 +4,10 @@ from datetime import datetime, timezone
 
 from telegram.ext import (
     Application, CallbackQueryHandler, CommandHandler, MessageHandler,
-    TypeHandler, filters
+    TypeHandler, Defaults, filters
 )
+
+from telegram.constants import ParseMode
 
 from config import APP_NAME, APP_VERSION, BOT_TOKEN, OWNER_USER_IDS, LOG_LEVEL, DB_PATH
 from functions.database import init_db
@@ -20,6 +22,15 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(name)s | %(message)s"
 )
 logger = logging.getLogger(APP_NAME)
+
+
+async def on_error(update: object, context) -> None:
+    error = context.error
+    if error is None:
+        logger.error("Unknown application error; update=%r", update)
+        return
+    logger.error("Unhandled Telegram update error; update=%r", update,
+                 exc_info=(type(error), error, error.__traceback__))
 
 
 def format_uptime(seconds: float) -> str:
@@ -69,6 +80,7 @@ def main():
     app = (
         Application.builder()
         .token(BOT_TOKEN)
+        .defaults(Defaults(parse_mode=ParseMode.HTML))
         .post_init(notify_owners_online)
         .build()
     )
@@ -78,7 +90,8 @@ def main():
     app.add_handler(MessageHandler(filters.COMMAND, unknown_command))
     app.add_handler(CallbackQueryHandler(handle_registration_callback, pattern=r"^reg:"))
     app.add_handler(CallbackQueryHandler(handle_menu_callback, pattern=r"^menu:"))
-    app.add_handler(CallbackQueryHandler(handle_admin_callback, pattern=r"^admin:"))\n    app.add_error_handler(on_error)
+    app.add_handler(CallbackQueryHandler(handle_admin_callback, pattern=r"^admin:"))
+    app.add_error_handler(on_error)
     app.add_handler(MessageHandler(filters.ALL, handle_message), group=1)
     from telegram import Update
     app.add_handler(TypeHandler(Update, handle_business_update), group=2)

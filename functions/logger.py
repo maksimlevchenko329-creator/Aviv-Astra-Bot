@@ -1,5 +1,6 @@
 import json
 import logging
+import html
 from datetime import datetime, timezone
 
 from telegram import Update
@@ -88,7 +89,9 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             """, (connection.id,connection.user.id,connection.user_chat_id,
                   int(connection.is_enabled),json.dumps(rights),now_iso()))
         if connection.is_enabled:
-            await context.bot.send_message(connection.user_chat_id, "🌌 Aviv Astra подключён к Telegram Business. Секретарь готов.")
+            await context.bot.send_message(connection.user_chat_id, "🌌 <b>AVIV ASTRA ПОДКЛЮЧЁН</b>
+━━━━━━━━━━━━━━━━━━
+🗂 Секретарь активен и готов фиксировать доступные события Telegram Business.")
         return
 
     message = update.business_message or update.edited_business_message
@@ -101,9 +104,11 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         version, changed = _save_message(connection_id, message, update.update_id, edited)
         if edited and changed:
             await _notify_owner(context, connection_id,
-                f"✏️ Сообщение изменено. Чат ID: {message.chat_id}\n"
-                f"Предыдущая версия: {version - 1}\nНовая версия: {version}\n"
-                f"Текст: {(message.text or message.caption or '[медиа]')[:2500]}")
+                f"✏️ <b>СООБЩЕНИЕ ИЗМЕНЕНО</b>\n━━━━━━━━━━━━━━━━━━\n"
+                f"💬 Чат ID: <code>{message.chat_id}</code>\n"
+                f"↩️ Предыдущая версия: <b>{version - 1}</b>\n"
+                f"🆕 Новая версия: <b>{version}</b>\n\n"
+                f"<blockquote>{html.escape((message.text or message.caption or '[медиа]')[:2500])}</blockquote>")
         return
 
     deleted = update.deleted_business_messages
@@ -123,4 +128,7 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                     """, (now_iso(),deleted.business_connection_id,deleted.chat.id,message_id))
             text = saved["current_text"] if saved and saved["current_text"] else "[медиа или сообщение без текста]"
             await _notify_owner(context, deleted.business_connection_id,
-                f"🗑 Сообщение удалено. Чат ID: {deleted.chat.id}\nID сообщения: {message_id}\n{text[:2500]}")
+                f"🗑 <b>СООБЩЕНИЕ УДАЛЕНО</b>\n━━━━━━━━━━━━━━━━━━\n"
+                f"💬 Чат ID: <code>{deleted.chat.id}</code>\n"
+                f"🆔 ID сообщения: <code>{message_id}</code>\n\n"
+                f"<blockquote>{html.escape(text[:2500])}</blockquote>")

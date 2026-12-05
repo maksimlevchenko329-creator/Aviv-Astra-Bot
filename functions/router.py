@@ -13,23 +13,23 @@ from functions.logger import handle_update as handle_business_update
 
 async def _id(update, context):
     if await gate(update, context):
-        await update.effective_message.reply_text(f"Ваш Telegram ID: {update.effective_user.id}")
+        await update.effective_message.reply_text(f"🆔 <b>Ваш Telegram ID</b>\n<code>{update.effective_user.id}</code>")
 
 
 async def connections(update, context):
     if not await gate(update, context):
         return
     if not is_owner(update.effective_user.id):
-        await update.effective_message.reply_text("⛔ Команда доступна владельцу.")
+        await update.effective_message.reply_text("⛔ <b>Недостаточно прав</b>\nЭта команда доступна только владельцу.")
         return
     from functions.database import db
     with db() as conn:
         rows = conn.execute("SELECT connection_id,is_enabled FROM business_connections").fetchall()
     if not rows:
-        await update.effective_message.reply_text("Business-подключений пока нет.")
+        await update.effective_message.reply_text("🔌 <b>Business-подключений пока нет</b>\nПодключите Aviv Astra в настройках Telegram Business.")
         return
     await update.effective_message.reply_text("\n".join(
-        f"• {r['connection_id'][:14]}… — {'активно' if r['is_enabled'] else 'отключено'}" for r in rows
+        f"▫️ <code>{r['connection_id'][:14]}…</code> — {'🟢 активно' if r['is_enabled'] else '🔴 отключено'}" for r in rows
     ))
 
 
@@ -45,7 +45,7 @@ async def logger_command(update, context):
         deleted = conn.execute("SELECT COUNT(*) n FROM messages WHERE is_deleted=1").fetchone()["n"]
         versions = conn.execute("SELECT COUNT(*) n FROM message_versions").fetchone()["n"]
     await update.effective_message.reply_text(
-        f"🗂 Секретарь\nСообщений: {count}\nУдалённых: {deleted}\nВерсий: {versions}"
+        f"🗂 <b>СЕКРЕТАРЬ · СТАТИСТИКА</b>\n━━━━━━━━━━━━━━━━━━\n💬 Сообщений: <b>{count}</b>\n🗑 Удалённых: <b>{deleted}</b>\n🧾 Сохранённых версий: <b>{versions}</b>"
     )
 
 
@@ -66,7 +66,7 @@ COMMANDS = {
 async def unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     if user and is_owner(user.id):
-        await update.effective_message.reply_text("Неизвестная команда. Используйте /help.")
+        await update.effective_message.reply_text("⚠️ <b>Неизвестная команда</b>\nОткройте /help, чтобы посмотреть доступные команды.")
         return
     await gate(update, context)
 
@@ -85,7 +85,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if status == "blacklisted":
             await gate(update, context)
         elif status not in {"approved", "pupi"} and not is_owner(user.id):
-            await message.reply_text("🔐 Для использования Aviv Astra необходимо пройти регистрацию. Отправьте /register.")
+            await message.reply_text("🔐 <b>Доступ пока не открыт</b>\nЧтобы пользоваться Aviv Astra, начните регистрацию: /register.")
         return
 
     text = message.text.strip()

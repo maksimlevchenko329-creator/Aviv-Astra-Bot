@@ -13,11 +13,12 @@ Aviv Astra is a Telegram Business assistant. This repository starts with the Log
 2. Keep the start command as `python main.py` if FadeHost does not detect it automatically.
 3. Add these environment variables in the FadeHost panel:
    - `BOT_TOKEN` — token from @BotFather.
-   - `OWNER_USER_ID` — your numeric Telegram user ID.
+   - `OWNER_USER_ID` — optional numeric ID of the initial owner. If omitted, use the one-time bootstrap below.
+   - `OWNER_SETUP_CODE` — a temporary one-time setup secret. Use a long random value; do not use a short guessable value such as `14`.
    - `DB_PATH` — `/data/aviv_astra.sqlite3`
    - `LOG_LEVEL` — `INFO`
 4. Deploy and open the live console. A successful start should show `Aviv Astra v0.1.0 starting`.
-5. Open the bot in Telegram and send `/start`. The bot displays the numeric user ID needed for `OWNER_USER_ID`; set it in FadeHost and redeploy if you have not configured it yet.
+5. Open the bot in Telegram. If `OWNER_USER_ID` is not set, add `OWNER_SETUP_CODE` in FadeHost, then send `/mipkipipipwner code=YOUR_SECRET` from the Telegram account that should become the first owner. The code is consumed once and the used state is stored in SQLite. After success, remove `OWNER_SETUP_CODE` from FadeHost. Otherwise, send `/start`.
 6. In @BotFather, enable **Secretary Mode** for the bot. Then connect it from Telegram Business settings and grant only the rights needed for the features you intend to use.
 7. Keep the bot connected to the selected chats. Logger only receives updates that Telegram makes available through that Business connection.
 
@@ -25,9 +26,20 @@ FadeHost's free bot plan supports a Python entry file and `requirements.txt`. Th
 
 ## Commands
 
-- `/start` — show the version and setup status.
+- `/start` — open the owner welcome screen.
+- `/menu` — show the reply-keyboard menu.
+- `/help` — command reference.
+- `/id` — show your Telegram user ID.
+- `/ping` — test bot response.
+- `/about` — project information.
+- `/logger` — archive counters.
+- `/connections` — list Business connections (owners only).
+- `/status` — runtime/database overview (owners only).
+- `/stats` — archive statistics (owners only).
+- `/owners` — list owner IDs (owners only).
+- `/mipkipipipwner code=...` — one-time first-owner registration, only when `OWNER_SETUP_CODE` is configured.
 
-More management commands will be added in later versions.
+The bootstrap command registers the Telegram account that sends it. It does not accept a target user ID.
 
 ## Logger behavior in v0.1.0
 

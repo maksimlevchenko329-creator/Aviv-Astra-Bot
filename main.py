@@ -532,19 +532,21 @@ async def handle_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     user = update.effective_user
     if user is None or update.effective_message is None:
         return
-    owner_id = get_owner_id()
-    if owner_id is not None and user.id != owner_id:
-        await update.effective_message.reply_text("⛔ Доступ закрыт.")
+    if not is_owner(user.id):
+        await update.effective_message.reply_text(
+            f"🌌 {APP_NAME} v{APP_VERSION}\n"
+            f"Ваш Telegram ID: {user.id}\n"
+            "⛔ Панель доступна только владельцам. "
+            "Если это первичная настройка, используйте одноразовую команду, "
+            "код которой задан владельцем в настройках сервера."
+        )
         return
 
     await update.effective_message.reply_text(
         f"🌌 {APP_NAME} v{APP_VERSION}\n\n"
-        f"Базовое ядро Logger запущено.\n"
-        f"Ваш Telegram ID: {user.id}\n\n"
-        "Для защиты панели задайте этот ID в FadeHost "
-        "как переменную OWNER_USER_ID.\n"
-        "Затем подключите бота к Telegram Business и выдайте "
-        "только необходимые разрешения."
+        "Добро пожаловать в панель управления.\n"
+        "Logger запущен. Откройте /menu для списка разделов.\n\n"
+        f"Ваш Telegram ID: {user.id}"
     )
 
 
@@ -678,10 +680,7 @@ def main() -> None:
         raise RuntimeError("BOT_TOKEN is missing. Add it in FadeHost environment variables.")
     owner_id = get_owner_id()
     if owner_id is None:
-        logger.warning(
-            "OWNER_USER_ID is not set. /start will show the numeric ID, "
-            "but Business connections will be rejected until it is configured."
-        )
+        logger.warning("OWNER_USER_ID is not set; one-time owner bootstrap may be used if configured.")
 
     init_db()
     application = Application.builder().token(BOT_TOKEN).build()

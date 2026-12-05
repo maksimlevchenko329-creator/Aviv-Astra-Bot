@@ -24,7 +24,7 @@ def _home_keyboard(owner: bool):
         [_button("📊 Статус", "status", "primary"),
          _button("🗂 Секретарь", "secretary", "success")],
         [_button("⚙️ Настройки", "settings", "primary"),
-         _button("🔗 Подключение", "connect", "success")],
+         _button("🤖 Автоматизация", "connect", "success")],
     ]
     if owner:
         rows.extend([
@@ -32,7 +32,7 @@ def _home_keyboard(owner: bool):
              _button("👥 Пользователи", "users", "success")],
             [_button("⛔ Чёрный список", "blacklist", "danger"),
              _button("🟡 Пупи-список", "pupi", "primary")],
-            [_button("🔌 Business-связи", "connections", "primary")],
+            [_button("🔌 Подключения", "connections", "primary")],
         ])
     return InlineKeyboardMarkup(rows)
 
@@ -41,21 +41,19 @@ def _back_keyboard(owner: bool):
     return InlineKeyboardMarkup([
         [_button("⬅️ Главное меню", "home", "primary")],
         [_button("⚙️ Настройки", "settings", "primary"),
-         _button("🔗 Подключение", "connect", "success")],
+         _button("🤖 Автоматизация", "connect", "success")],
     ])
 
 
 def _settings_keyboard():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📲 Открыть Telegram Business", url="tg://settings/business", style="success")],
-        [_button("🔗 Как подключить Aviv Astra", "connect", "primary")],
+        [_button("🤖 Как подключить бота", "connect", "success")],
         [_button("⬅️ Главное меню", "home", "primary")],
     ])
 
 
 def _connect_keyboard():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("📲 Перейти в Telegram Business", url="tg://settings/business", style="success")],
         [_button("⚙️ Настройки", "settings", "primary"),
          _button("⬅️ Главное меню", "home", "primary")],
     ])
@@ -69,7 +67,7 @@ def _home_text():
         "<i>Выбери нужный раздел.</i>\n\n"
         "👤 Профиль и данные аккаунта\n"
         "🗂 Инструменты Секретаря\n"
-        "⚙️ Настройки и подключение"
+        "🤖 Автоматизация чатов и настройки"
     )
 
 
@@ -157,7 +155,7 @@ async def _view(action: str, user, context):
             links = conn.execute("SELECT COUNT(*) n FROM business_connections WHERE is_enabled=1").fetchone()["n"]
         text = (
             "🗂 <b>СЕКРЕТАРЬ · LOGGER</b>\n━━━━━━━━━━━━━━━━━━\n"
-            "Фиксация доступных событий Telegram Business.\n\n"
+            "Журнал событий переписки, полученных через «Автоматизацию чатов».\n\n"
             f"🔌 Активных подключений: <b>{links}</b>\n"
             f"💬 Сообщений: <b>{count}</b>\n"
             f"🗑 Удалённых: <b>{deleted}</b>\n"
@@ -167,26 +165,29 @@ async def _view(action: str, user, context):
     if action == "settings":
         text = (
             "⚙️ <b>НАСТРОЙКИ AVIV ASTRA</b>\n━━━━━━━━━━━━━━━━━━\n"
-            "Управление подключением Aviv Astra к твоему аккаунту.\n\n"
-            "📲 Открой настройки аккаунта Telegram.\n"
-            "🤖 Перейди в «Автоматизация чатов».\n"
-            "🔐 Здесь выбираются чаты, исключения и разрешения бота."
+            "Подключение бота к твоему аккаунту через встроенную функцию Telegram.\n\n"
+            "📲 Открой Telegram → Настройки → Аккаунт → «Автоматизация чатов».\n"
+            "🤖 Выбери <b>Aviv Astra</b> (@AvivAstra_bot).\n"
+            "🔐 Настрой доступные чаты, исключения и разрешения.\n\n"
+            "💡 Для этого не нужна подписка Telegram Premium."
         )
         return text, _settings_keyboard(), None
     if action == "connect":
         text = (
             "🔗 <b>ПОДКЛЮЧЕНИЕ К АККАУНТУ</b>\n━━━━━━━━━━━━━━━━━━\n"
-            "Подключение выполняется в настройках твоего аккаунта Telegram.\n\n"
-            "<b>Точный путь:</b>\n"
+            "Aviv Astra подключается через встроенную функцию <b>«Автоматизация чатов»</b>. "
+            "Отдельная подписка Telegram Premium или платный тариф Telegram Business не требуются.\n\n"
+            "<b>Как подключить:</b>\n"
             "1. Открой <b>Настройки</b> Telegram.\n"
-            "2. Перейди в раздел <b>Аккаунт</b>.\n"
+            "2. Перейди в <b>Аккаунт</b>.\n"
             "3. Открой <b>Автоматизация чатов</b>.\n"
             "4. Выбери <b>Aviv Astra</b> (@AvivAstra_bot).\n"
-            "5. Настрой доступные чаты, исключения и разрешения.\n\n"
-            "Именно здесь Telegram подключает бота для работы от имени твоего аккаунта. "
-            "После подтверждения Telegram отправит Aviv Astra событие Business-подключения.\n\n"
-            "⚠️ Не путай это с добавлением бота в обычный чат или группу. "
-            "Для работы функция Business должна быть включена у бота через @BotFather."
+            "5. Выбери чаты и выдай необходимые разрешения.\n\n"
+            "<b>Важно для работы бота:</b> владелец Aviv Astra должен один раз включить "
+            "<b>Secretary Mode</b> для бота в @BotFather. После этого Telegram сможет "
+            "передавать боту разрешённые сообщения и события подключения.\n\n"
+            "⚠️ Не нужно добавлять Aviv Astra в каждый личный чат отдельно - "
+            "доступ настраивается в разделе «Автоматизация чатов»."
         )
         return text, _connect_keyboard(), None
     if action == "connections":
@@ -391,7 +392,7 @@ async def about(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     await update.effective_message.reply_text(
         f"🌌 <b>{html.escape(APP_NAME)}</b> <code>v{html.escape(APP_VERSION)}</code>\n"
-        "<i>Интеллектуальный ассистент для Telegram Business.</i>",
+        "<i>Интеллектуальный помощник с автоматизацией чатов Telegram.</i>",
         parse_mode=ParseMode.HTML,
     )
 

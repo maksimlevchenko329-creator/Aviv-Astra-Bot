@@ -78,7 +78,7 @@ Connect the bot in Telegram Business settings and grant the necessary rights. Th
 ## Project structure
 
 - `main.py` — application assembly and polling.
-- `config.py` — environment configuration.
+- `config.py` — loads the root `.env` file and reads application configuration.
 - `database.py` — SQLite schema and persistence.
 - `access.py` — access checks and blacklist cooldown.
 - `registration.py` — registration flow and owner applications.

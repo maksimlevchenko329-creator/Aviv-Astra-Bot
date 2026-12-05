@@ -26,7 +26,7 @@ async def connections(update, context):
     with db() as conn:
         rows = conn.execute("SELECT connection_id,is_enabled FROM business_connections").fetchall()
     if not rows:
-        await update.effective_message.reply_text("🔌 <b>Business-подключений пока нет</b>\nПодключите Aviv Astra в настройках Telegram Business.")
+        await update.effective_message.reply_text("🔌 <b>Подключений через автоматизацию чатов пока нет</b>\nПодключите Aviv Astra: Настройки Telegram → Аккаунт → Автоматизация чатов.")
         return
     await update.effective_message.reply_text("\n".join(
         f"▫️ <code>{r['connection_id'][:14]}…</code> — {'🟢 активно' if r['is_enabled'] else '🔴 отключено'}" for r in rows

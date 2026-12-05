@@ -116,10 +116,24 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 async def ping(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_message or not await gate(update, context):
         return
-    await update.effective_message.reply_text("🏓 Pong! Aviv Astra на связи.")
 
+    import time
+    from main import format_uptime
 
-async def about(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    started = context.application.bot_data.get("started_monotonic")
+    uptime = format_uptime(time.monotonic() - started) if started else "неизвестно"
+
+    before_send = time.perf_counter()
+    response = await update.effective_message.reply_text(
+        "🏓 Проверяю соединение с Telegram..."
+    )
+    latency_ms = (time.perf_counter() - before_send) * 1000
+    await response.edit_text(
+        "🏓 Aviv Astra — онлайн\n"
+        f"📡 Пинг: {latency_ms:.0f} мс\n"
+        f"⏱ Время онлайн: {uptime}"
+    )
+\n\nasync def about(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_message or not await gate(update, context):
         return
     await update.effective_message.reply_text(

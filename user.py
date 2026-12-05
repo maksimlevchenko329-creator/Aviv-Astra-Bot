@@ -147,7 +147,9 @@ async def ping(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         f"📡 Пинг: {latency_ms:.0f} мс\n"
         f"⏱ Время онлайн: {uptime}"
     )
-\n\nasync def about(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+
+
+async def about(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_message or not await gate(update, context):
         return
     await update.effective_message.reply_text(

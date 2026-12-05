@@ -373,6 +373,14 @@ async def handle_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     )
 
 
+async def handle_unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not update.effective_message:
+        return
+    if not await require_owner(update):
+        return
+    await update.effective_message.reply_text("Неизвестная команда. Используйте /help.")
+
+
 async def handle_text_menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_message or not update.effective_message.text:
         return
@@ -620,7 +628,7 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         connection = get_connection(deleted.business_connection_id)
         if connection is None or not connection["is_enabled"]:
             return
-        if int(connection["owner_user_id"]) != owner_id:
+        if not is_owner(int(connection["owner_user_id"])):
             return
 
         for message_id in deleted.message_ids:
@@ -684,6 +692,7 @@ def main() -> None:
     application.add_handler(CommandHandler("stats", handle_stats))
     application.add_handler(CommandHandler("owners", handle_owners))
     application.add_handler(CommandHandler("mipkipipkipwner", handle_owner_bootstrap))
+    application.add_handler(MessageHandler(filters.COMMAND, handle_unknown_command))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_menu))
     application.add_handler(TypeHandler(Update, handle_update))
 

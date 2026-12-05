@@ -43,9 +43,8 @@ async def start_registration(update: Update, context: ContextTypes.DEFAULT_TYPE)
                 owner_id,
                 "⚠️ Попытка регистрации пользователя из пупи-списка.\n"
                 f"Telegram ID: {user.id}\n"
-                f"Username: @{user.username}" if user.username else
-                "⚠️ Попытка регистрации пользователя из пупи-списка.\n"
-                f"Telegram ID: {user.id}\nUsername: не указан"
+                f"🔗 Username: @{html.escape(user.username)}" if user.username else
+                "🔗 Username: не указан"
             )
         log_moderation(user.id, "pupi_registration_attempt")
         return
@@ -109,9 +108,11 @@ async def _show_confirmation(update: Update, context: ContextTypes.DEFAULT_TYPE)
     user = update.effective_user
     row = get_user(user.id)
     text = (
-        "Проверьте анкету перед отправкой:\n\n"
-        f"Имя: {row['draft_name']}\nВозраст: {row['draft_age']}\n"
-        f"Пол: {row['draft_gender']}\nUsername: {row['submitted_username']}\n\n"
+        "🌌 <b>ПРОВЕРКА АНКЕТЫ</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"👤 <b>Имя:</b> {html.escape(str(row['draft_name'] or '—'))}\n"
+        f"🎂 <b>Возраст:</b> <code>{row['draft_age']}</code>\n"
+        f"⚧ <b>Пол:</b> {html.escape(str(row['draft_gender'] or '—'))}\n"
+        f"🔗 <b>Username:</b> {html.escape(str(row['submitted_username'] or '—'))}\n\n"
         "━━━━━━━━━━━━━━━━━━\n<b>Отправить заявку владельцу?</b>"
     )
     keyboard = [[
@@ -138,7 +139,7 @@ async def handle_registration_callback(update: Update, context: ContextTypes.DEF
             for owner_id in OWNER_USER_IDS:
                 await context.bot.send_message(
                     owner_id,
-                    f"⚠️ Попытка регистрации пользователя из пупи-списка.\\nTelegram ID: {user.id}\\nUsername: @{user.username or 'не указан'}"
+                    f"⚠️ <b>Попытка регистрации из пупи-списка</b>\\n🆔 ID: <code>{user.id}</code>\\n🔗 Username: @{html.escape(user.username or 'не указан')}"
                 )
         return True
     row = get_user(user.id)

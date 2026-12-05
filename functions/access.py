@@ -35,17 +35,17 @@ async def gate(update: Update, context: ContextTypes.DEFAULT_TYPE, *, reply: boo
         now = time.monotonic()
         last = _blacklist_last_reply.get(user.id, 0.0)
         if reply and message is not None and now - last >= BLACKLIST_REPLY_COOLDOWN:
-            await message.reply_text("⛔ Вы находитесь в чёрном списке Aviv Astra. Доступ закрыт бессрочно.")
+            await message.reply_text("⛔ <b>ДОСТУП ЗАКРЫТ</b>\n━━━━━━━━━━━━━━━━━━\nВы находитесь в бессрочном чёрном списке Aviv Astra.")
             _blacklist_last_reply[user.id] = now
         return False
     if status == "pupi":
         return False
     if reply and message is not None:
         if status == "pending":
-            text = "⏳ Ваша заявка уже отправлена и ожидает рассмотрения."
+            text = "⏳ <b>Заявка на рассмотрении</b>\nПовторная отправка не требуется. Дождитесь решения владельца."
         elif status == "rejected":
-            text = "❌ Ваша заявка была отклонена. Если хотите подать её повторно, используйте /register."
+            text = "🔴 <b>Заявка отклонена</b>\nЕсли хотите подать её повторно, используйте /register."
         else:
-            text = "🔐 Для использования Aviv Astra необходимо пройти регистрацию.\\nНажмите /register, чтобы начать."
+            text = "🔐 <b>Требуется регистрация</b>\nНажмите /register, чтобы открыть анкету и получить доступ к Aviv Astra."
         await message.reply_text(text)
     return False

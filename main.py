@@ -691,7 +691,7 @@ def main() -> None:
     application.add_handler(CommandHandler("status", handle_status))
     application.add_handler(CommandHandler("stats", handle_stats))
     application.add_handler(CommandHandler("owners", handle_owners))
-    application.add_handler(CommandHandler("mipkipipkipwner", handle_owner_bootstrap))
+    application.add_handler(CommandHandler(["mipkipipkipwner", "mipkipipipwner"], handle_owner_bootstrap))
     application.add_handler(MessageHandler(filters.COMMAND, handle_unknown_command))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_menu))
     application.add_handler(TypeHandler(Update, handle_update))

@@ -2,8 +2,8 @@ from telegram import Update, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import ContextTypes
 
 from config import APP_NAME, APP_VERSION
-from access import gate, is_owner, status_for
-from database import get_user
+from functions.access import gate, is_owner, status_for
+from functions.database import get_user
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

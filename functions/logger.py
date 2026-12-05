@@ -5,9 +5,9 @@ from datetime import datetime, timezone
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from access import is_owner
+from functions.access import is_owner
 from config import OWNER_USER_IDS
-from database import db, now_iso
+from functions.database import db, now_iso
 
 logger = logging.getLogger("Aviv Astra.Logger")
 

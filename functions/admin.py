@@ -2,8 +2,8 @@ from datetime import datetime, timedelta, timezone
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 
-from access import is_owner
-from database import db, ensure_user, get_user, update_user, list_users, log_moderation, now_iso
+from functions.access import is_owner
+from functions.database import db, ensure_user, get_user, update_user, list_users, log_moderation, now_iso
 
 
 async def handle_admin_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:

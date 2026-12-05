@@ -3,7 +3,7 @@ from telegram import Update
 from telegram.ext import ContextTypes
 
 from config import BLACKLIST_REPLY_COOLDOWN, OWNER_USER_IDS
-from database import ensure_user, get_user, expire_pupi
+from functions.database import ensure_user, get_user, expire_pupi
 
 _blacklist_last_reply: dict[int, float] = {}
 

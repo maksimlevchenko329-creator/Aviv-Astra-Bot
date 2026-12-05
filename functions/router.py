@@ -2,12 +2,12 @@ import re
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from access import gate, is_owner, status_for
-from database import get_user
-from registration import start_registration, handle_registration_message
-from user import start, menu, profile, help_command, status_command, ping, about, secretary
-from admin import pending_command, users_command, restrict_command, unrestrict_command, blocklist_command, pupi_command
-from logger import handle_update as handle_business_update
+from functions.access import gate, is_owner, status_for
+from functions.database import get_user
+from functions.registration import start_registration, handle_registration_message
+from functions.user import start, menu, profile, help_command, status_command, ping, about, secretary
+from functions.admin import pending_command, users_command, restrict_command, unrestrict_command, blocklist_command, pupi_command
+from functions.logger import handle_update as handle_business_update
 
 
 
@@ -22,7 +22,7 @@ async def connections(update, context):
     if not is_owner(update.effective_user.id):
         await update.effective_message.reply_text("⛔ Команда доступна владельцу.")
         return
-    from database import db
+    from functions.database import db
     with db() as conn:
         rows = conn.execute("SELECT connection_id,is_enabled FROM business_connections").fetchall()
     if not rows:
@@ -39,7 +39,7 @@ async def logger_command(update, context):
     if not is_owner(update.effective_user.id):
         await update.effective_message.reply_text("⛔ Команда доступна владельцу.")
         return
-    from database import db
+    from functions.database import db
     with db() as conn:
         count = conn.execute("SELECT COUNT(*) n FROM messages").fetchone()["n"]
         deleted = conn.execute("SELECT COUNT(*) n FROM messages WHERE is_deleted=1").fetchone()["n"]

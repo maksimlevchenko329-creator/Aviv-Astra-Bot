@@ -21,7 +21,7 @@ jobs:
       - name: Compile
         run: python -m compileall -q .
       - name: Import smoke test
-        run: python -c "import main, registration, admin, router, logger"
+        run: python -c "import main, functions.registration, functions.admin, functions.router, functions.logger"
       - name: Unit tests
         run: python -m unittest discover -s tests -v
 

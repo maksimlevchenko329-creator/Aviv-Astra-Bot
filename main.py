@@ -8,11 +8,11 @@ from telegram.ext import (
 )
 
 from config import APP_NAME, APP_VERSION, BOT_TOKEN, OWNER_USER_IDS, LOG_LEVEL, DB_PATH
-from database import init_db
-from registration import handle_registration_callback
-from admin import handle_admin_callback
-from router import COMMANDS, handle_message, unknown_command
-from logger import handle_update as handle_business_update
+from functions.database import init_db
+from functions.registration import handle_registration_callback
+from functions.admin import handle_admin_callback
+from functions.router import COMMANDS, handle_message, unknown_command
+from functions.logger import handle_update as handle_business_update
 
 logging.basicConfig(
     level=LOG_LEVEL,

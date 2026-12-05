@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 TEMP_DIR = tempfile.TemporaryDirectory()
 os.environ["DB_PATH"] = os.path.join(TEMP_DIR.name, "test.sqlite3")
 
-from database import init_db, ensure_user, get_user, update_user, expire_pupi
+from functions.database import init_db, ensure_user, get_user, update_user, expire_pupi
 
 
 class DatabaseTests(unittest.TestCase):

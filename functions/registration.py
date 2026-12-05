@@ -3,8 +3,8 @@ from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 
 from config import OWNER_USER_IDS
-from database import db, ensure_user, get_user, update_user, log_moderation
-from access import gate, is_owner, status_for
+from functions.database import db, ensure_user, get_user, update_user, log_moderation
+from functions.access import gate, is_owner, status_for
 
 GENDER_OPTIONS = ["Мужской", "Женский", "Другое", "Не хочу указывать"]
 

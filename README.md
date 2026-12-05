@@ -77,15 +77,17 @@ Connect the bot in Telegram Business settings and grant the necessary rights. Th
 
 ## Project structure
 
-- `main.py` — application assembly and polling.
-- `config.py` — loads the root `.env` file and reads application configuration.
-- `database.py` — SQLite schema and persistence.
-- `access.py` — access checks and blacklist cooldown.
-- `registration.py` — registration flow and owner applications.
-- `admin.py` — owner moderation commands and approval callbacks.
-- `user.py` — user-facing menus, profile and help.
-- `router.py` — command routing and message handling.
-- `logger.py` — Telegram Business Secretary.
+- `main.py` — application assembly and polling (entry point).
+- `config.py` — root configuration and `.env` loading.
+- `functions/` — all application feature and service modules:
+  - `database.py` — SQLite schema and persistence.
+  - `access.py` — access checks and blacklist cooldown.
+  - `registration.py` — registration flow and owner applications.
+  - `admin.py` — owner moderation commands and approval callbacks.
+  - `user.py` — user-facing menus, profile and help.
+  - `router.py` — command routing and message handling.
+  - `logger.py` — Telegram Business Secretary.
+- `tests/` — automated tests.
 
 ## Security notes
 

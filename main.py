@@ -20,7 +20,7 @@ logger = logging.getLogger(APP_NAME)
 
 def main():
     if not BOT_TOKEN:
-        raise RuntimeError("BOT_TOKEN is missing. Add it as an environment variable in Kerit Cloud.")
+        raise RuntimeError("BOT_TOKEN is missing. Create a .env file beside main.py using .env.example.")
     if not OWNER_USER_IDS:
         raise RuntimeError("OWNER_USER_IDS must contain at least one numeric Telegram ID.")
 

@@ -91,12 +91,15 @@ async def status_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await update.effective_message.reply_text("👑 Статус: владелец, полный доступ.")
         return
     status = status_for(user)
+    if status == "blacklisted":
+        await gate(update, context)
+        return
+    if status == "pupi":
+        return
     labels = {
         "approved": "Одобрен",
         "pending": "Ожидает рассмотрения",
         "rejected": "Заявка отклонена",
-        "pupi": "Временно ограничен",
-        "blacklisted": "Чёрный список",
         "unregistered": "Не зарегистрирован",
     }
     await update.effective_message.reply_text(f"Статус: {labels.get(status, status)}")

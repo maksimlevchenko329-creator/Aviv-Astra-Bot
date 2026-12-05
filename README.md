@@ -1,10 +1,10 @@
 # 🌌 Aviv Astra
 
-**Version:** 0.7.26  
+**Version:** 0.7.27  
 **Runtime:** Python 3.11 / python-telegram-bot 22.8  
 **Target hosting:** Kerit Cloud (Python 3.9–3.12)
 
-Aviv Astra is a Telegram assistant with registration approval, access moderation and a Telegram Business Secretary (Logger). All bot-facing messages use a consistent HTML-based visual style, with structured headings, status markers and safely escaped user content. The inline navigation edits a single menu message, removes the persistent reply keyboard, and includes a profile view with the Telegram avatar plus Telegram Business settings and connection guidance. All bot-facing messages use a consistent HTML-based visual style, with structured headings, status markers and safely escaped user content.
+Aviv Astra is a Telegram assistant with registration approval, access moderation and a Telegram Chat Automation Secretary (Logger). All bot-facing messages use a consistent HTML-based visual style, with structured headings, status markers and safely escaped user content. The inline navigation edits a single menu message, removes the persistent reply keyboard, and includes a profile view with the Telegram avatar plus Telegram Business settings and connection guidance. All bot-facing messages use a consistent HTML-based visual style, with structured headings, status markers and safely escaped user content.
 
 ## Kerit Cloud deployment
 
@@ -54,12 +54,12 @@ Blacklisted users receive a denial message at most once every five seconds. Pupi
 - `/unrestrict USER_ID` — remove restriction and return user to unregistered state.
 - `/blacklist` — list blacklist.
 - `/pupi` — list temporary restrictions.
-- `/connections` — Business connections.
+- `/connections` — connected accounts using Chat Automation.
 - `/logger` or `/stats` — Secretary archive counters.
 
 ## User commands
 
-- `/start`, `/menu` — main menu with inline colored buttons and a persistent reply keyboard. Both button types are routed to their matching sections.
+- `/start`, `/menu` — main menu with inline colored buttons; navigation edits the same menu message.
 - `/profile` — profile and current Telegram avatar.
 - `/help` — command reference.
 - `/register` — start registration.
@@ -71,9 +71,9 @@ Blacklisted users receive a denial message at most once every five seconds. Pupi
 
 Commands beginning with `!` are also parsed when typed manually (for example `!help`). Telegram's command menu itself supports slash commands, not custom exclamation commands. Unknown slash/exclamation commands return a help hint for authorized users.
 
-## Telegram Business Secretary
+## Chat Automation Secretary
 
-Connect the bot in Telegram Business settings and grant the necessary rights. The bot processes only Business updates delivered by Telegram for that connection. It stores messages, edited versions and deletion markers in SQLite. Telegram deletion updates do not identify who deleted a message. The current module stores message text and metadata; it does not download permanent copies of media files.
+Users connect the bot through Telegram's built-in Chat Automation screen: Settings → Account → Chat Automation. A Telegram Premium subscription or paid Telegram Business plan is not required for connected bots. Before users can connect it, the bot owner must enable Secretary Mode for the bot in @BotFather. The bot processes only the connected-account updates Telegram delivers for the selected chats and granted rights. It stores messages, edited versions and deletion markers in SQLite. Telegram deletion updates do not identify who deleted a message. The current module stores message text and metadata; it does not download permanent copies of media files.
 
 ## Project structure
 
@@ -86,7 +86,7 @@ Connect the bot in Telegram Business settings and grant the necessary rights. Th
   - `admin.py` — formatted owner moderation panels, commands and approval callbacks.
   - `user.py` — user-facing menus, colored button layouts, profile and HTML-formatted help.
   - `router.py` — command routing and message handling.
-  - `logger.py` — formatted Telegram Business Secretary notifications with escaped message excerpts.
+  - `logger.py` — formatted Chat Automation Secretary notifications with escaped message excerpts.
 - `tests/` — automated tests.
 
 ## Security notes

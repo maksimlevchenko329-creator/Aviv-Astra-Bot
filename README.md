@@ -1,10 +1,10 @@
 # 🌌 Aviv Astra
 
-**Version:** 0.7.19  
+**Version:** 0.7.20  
 **Runtime:** Python 3.11 / python-telegram-bot 22.8  
 **Target hosting:** Kerit Cloud (Python 3.9–3.12)
 
-Aviv Astra is a Telegram assistant with registration approval, access moderation and a Telegram Business Secretary (Logger).
+Aviv Astra is a Telegram assistant with registration approval, access moderation and a Telegram Business Secretary (Logger). All bot-facing messages use a consistent HTML-based visual style, with structured headings, status markers and safely escaped user content.
 
 ## Kerit Cloud deployment
 
@@ -77,16 +77,16 @@ Connect the bot in Telegram Business settings and grant the necessary rights. Th
 
 ## Project structure
 
-- `main.py` — application assembly and polling (entry point).
+- `main.py` — application assembly, HTML message defaults, centralized error handling and polling (entry point).
 - `config.py` — root configuration and `.env` loading.
 - `functions/` — all application feature and service modules:
   - `database.py` — SQLite schema and persistence.
-  - `access.py` — access checks and blacklist cooldown.
-  - `registration.py` — registration flow and owner applications.
-  - `admin.py` — owner moderation commands and approval callbacks.
+  - `access.py` — access checks, formatted access notices and blacklist cooldown.
+  - `registration.py` — formatted registration flow and owner application cards.
+  - `admin.py` — formatted owner moderation panels, commands and approval callbacks.
   - `user.py` — user-facing menus, colored button layouts, profile and HTML-formatted help.
   - `router.py` — command routing and message handling.
-  - `logger.py` — Telegram Business Secretary.
+  - `logger.py` — formatted Telegram Business Secretary notifications with escaped message excerpts.
 - `tests/` — automated tests.
 
 ## Security notes

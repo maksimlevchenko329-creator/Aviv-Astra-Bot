@@ -36,25 +36,33 @@ async def profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_message or not await gate(update, context):
         return
     user = update.effective_user
-    row = get_user(user.id)
     if is_owner(user.id):
-        await update.effective_message.reply_text(
-            f"👑 Профиль владельца\nTelegram ID: {user.id}\nUsername: @{user.username or 'не указан'}"
+        text = (
+            "👑 Профиль владельца Aviv Astra\\n"
+            f"Telegram ID: {user.id}\\nUsername: @{user.username or 'не указан'}"
         )
-        return
-    text = (
-        "👤 Ваш профиль Aviv Astra\n\n"
-        f"Имя: {row['form_name'] or '—'}\n"
-        f"Возраст: {row['age'] or '—'}\n"
-        f"Пол: {row['gender'] or '—'}\n"
-        f"Username: @{row['submitted_username'] or 'не указан'}\n"
-        f"Telegram ID: {user.id}\n"
-        "Статус: одобрен"
-    )
+    else:
+        row = get_user(user.id)
+        text = (
+            "👤 Ваш профиль Aviv Astra\\n\\n"
+            f"Имя: {row['form_name'] or '—'}\\n"
+            f"Возраст: {row['age'] or '—'}\\n"
+            f"Пол: {row['gender'] or '—'}\\n"
+            f"Username: @{row['submitted_username'] or 'не указан'}\\n"
+            f"Telegram ID: {user.id}\\n"
+            "Статус: одобрен"
+        )
     await update.effective_message.reply_text(text)
-    photos = await context.bot.get_user_profile_photos(user.id, limit=1)
-    if photos.total_count:
-        await update.effective_message.reply_photo(photos.photos[0][-1].file_id, caption="Ваша текущая аватарка Telegram")
+    try:
+        photos = await context.bot.get_user_profile_photos(user.id, limit=1)
+        if photos.total_count:
+            await update.effective_message.reply_photo(
+                photos.photos[0][-1].file_id,
+                caption="Текущая аватарка Telegram"
+            )
+    except Exception:
+        # Profile photo visibility depends on what Telegram exposes to the bot.
+        pass
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

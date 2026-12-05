@@ -1,6 +1,6 @@
 # 🌌 Aviv Astra
 
-**Version:** 0.7.25  
+**Version:** 0.7.26  
 **Runtime:** Python 3.11 / python-telegram-bot 22.8  
 **Target hosting:** Kerit Cloud (Python 3.9–3.12)
 

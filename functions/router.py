@@ -5,7 +5,7 @@ from telegram.ext import ContextTypes
 from functions.access import gate, is_owner, status_for
 from functions.database import get_user
 from functions.registration import start_registration, handle_registration_message
-from functions.user import start, menu, profile, help_command, status_command, ping, about, secretary, MENU_TEXT_ACTIONS
+from functions.user import start, menu, profile, help_command, settings_command, status_command, ping, about, secretary
 from functions.admin import pending_command, users_command, restrict_command, unrestrict_command, blocklist_command, pupi_command
 from functions.logger import handle_update as handle_business_update
 
@@ -54,7 +54,7 @@ async def stats_command(update, context):
 
 
 COMMANDS = {
-    "start": start, "menu": menu, "profile": profile, "help": help_command,
+    "start": start, "menu": menu, "profile": profile, "help": help_command, "settings": settings_command,
     "register": start_registration, "status": status_command, "ping": ping,
     "about": about, "secretary": secretary, "id": _id,
     "pending": pending_command, "users": users_command, "restrict": restrict_command,
@@ -93,22 +93,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     # their text as an answer to an in-progress registration form.
     if text.startswith("/"):
         return
-
-    # Reply-keyboard buttons send their labels as ordinary text messages.
-    # Route those labels to the same handlers as slash commands.
-    status = status_for(user)
-    if status == "approved" or is_owner(user.id):
-        action = MENU_TEXT_ACTIONS.get(text)
-        if action:
-            handler = COMMANDS.get(action)
-            if handler:
-                original = context.args
-                context.args = []
-                try:
-                    await handler(update, context)
-                finally:
-                    context.args = original
-            return
 
     match = re.match(r"^!([A-Za-z_][A-Za-z0-9_]*)(?:@\w+)?(?:\s+(.*))?$", text)
     if match:

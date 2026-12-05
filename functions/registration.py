@@ -77,8 +77,7 @@ async def handle_registration_message(update: Update, context: ContextTypes.DEFA
             await message.reply_text("Имя должно содержать от 2 до 60 символов. Попробуйте ещё раз.")
             return True
         update_user(user.id, draft_name=value, registration_step="age")
-        await message.reply_text("🎂 <b>Шаг 2 из 4 · Возраст</b>
-Укажите количество полных лет.")
+        await message.reply_text("🎂 <b>Шаг 2 из 4 · Возраст</b>\nУкажите количество полных лет.")
         return True
     if step == "age":
         if not value.isdigit() or not 1 <= int(value) <= 120:
@@ -87,8 +86,7 @@ async def handle_registration_message(update: Update, context: ContextTypes.DEFA
         update_user(user.id, draft_age=int(value), registration_step="gender")
         buttons = [[InlineKeyboardButton(g, callback_data=f"reg:gender:{i}")]
                    for i, g in enumerate(GENDER_OPTIONS)]
-        await message.reply_text("⚧ <b>Шаг 3 из 4 · Пол</b>
-Выберите подходящий вариант:", reply_markup=InlineKeyboardMarkup(buttons))
+        await message.reply_text("⚧ <b>Шаг 3 из 4 · Пол</b>\nВыберите подходящий вариант:", reply_markup=InlineKeyboardMarkup(buttons))
         return True
     if step == "username":
         clean = value.removeprefix("@").strip()
@@ -114,8 +112,7 @@ async def _show_confirmation(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "Проверьте анкету перед отправкой:\n\n"
         f"Имя: {row['draft_name']}\nВозраст: {row['draft_age']}\n"
         f"Пол: {row['draft_gender']}\nUsername: {row['submitted_username']}\n\n"
-        "━━━━━━━━━━━━━━━━━━
-<b>Отправить заявку владельцу?</b>"
+        "━━━━━━━━━━━━━━━━━━\n<b>Отправить заявку владельцу?</b>"
     )
     keyboard = [[
         InlineKeyboardButton("✅ Отправить", callback_data="reg:submit"),
@@ -151,8 +148,7 @@ async def handle_registration_callback(update: Update, context: ContextTypes.DEF
         if index < 0 or index >= len(GENDER_OPTIONS):
             return True
         update_user(user.id, draft_gender=GENDER_OPTIONS[index], registration_step="username")
-        await query.edit_message_text("🔗 <b>Шаг 4 из 4 · Telegram username</b>
-Укажите @username. Если его нет, отправьте «нет».")
+        await query.edit_message_text("🔗 <b>Шаг 4 из 4 · Telegram username</b>\nУкажите @username. Если его нет, отправьте «нет».")
         return True
     if action == "restart":
         update_user(user.id, status="unregistered", registration_step="name",
@@ -178,7 +174,6 @@ async def handle_registration_callback(update: Update, context: ContextTypes.DEF
                 owner_id, _owner_card(user.id, final_row),
                 reply_markup=InlineKeyboardMarkup(keyboard)
             )
-        await query.edit_message_text("✅ <b>Заявка отправлена</b>
-Владелец рассмотрит её и сообщит о решении.")
+        await query.edit_message_text("✅ <b>Заявка отправлена</b>\nВладелец рассмотрит её и сообщит о решении.")
         return True
     return True

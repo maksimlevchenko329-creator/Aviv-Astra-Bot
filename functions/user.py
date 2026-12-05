@@ -129,7 +129,7 @@ async def _view(action: str, user, context):
             "/settings — настройки\n/help — справка\n/status — статус\n"
             "/ping — проверка связи\n/about — о проекте\n/secretary — Секретарь\n"
             "/register — регистрация\n\n"
-            "<b>Команды владельца</b>\n/connections — Business-подключения\n"
+            "<b>Команды владельца</b>\n/connections — подключения через автоматизацию чатов\n"
             "/pending — заявки\n/users — пользователи\n/restrict и /unrestrict — ограничения\n"
             "/blacklist — ЧС\n/pupi — временные ограничения"
         )

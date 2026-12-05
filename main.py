@@ -1,10 +1,13 @@
 import logging
+import time
+from datetime import datetime, timezone
+
 from telegram.ext import (
     Application, CallbackQueryHandler, CommandHandler, MessageHandler,
     TypeHandler, filters
 )
 
-from config import APP_NAME, APP_VERSION, BOT_TOKEN, OWNER_USER_IDS, LOG_LEVEL
+from config import APP_NAME, APP_VERSION, BOT_TOKEN, OWNER_USER_IDS, LOG_LEVEL, DB_PATH
 from database import init_db
 from registration import handle_registration_callback
 from admin import handle_admin_callback
@@ -18,6 +21,41 @@ logging.basicConfig(
 logger = logging.getLogger(APP_NAME)
 
 
+def format_uptime(seconds: float) -> str:
+    total = max(0, int(seconds))
+    days, remainder = divmod(total, 86400)
+    hours, remainder = divmod(remainder, 3600)
+    minutes, secs = divmod(remainder, 60)
+    parts = []
+    if days:
+        parts.append(f"{days} дн.")
+    if hours or days:
+        parts.append(f"{hours} ч.")
+    if minutes or hours or days:
+        parts.append(f"{minutes} мин.")
+    parts.append(f"{secs} сек.")
+    return " ".join(parts)
+
+
+async def notify_owners_online(app: Application) -> None:
+    app.bot_data["started_monotonic"] = time.monotonic()
+    started_at = datetime.now(timezone.utc).strftime("%d.%m.%Y %H:%M:%S UTC")
+    message = (
+        f"🟢 {APP_NAME} v{APP_VERSION} запущен и онлайн.\n"
+        f"Время запуска: {started_at}\n"
+        "Режим: polling"
+    )
+    for owner_id in OWNER_USER_IDS:
+        try:
+            await app.bot.send_message(chat_id=owner_id, text=message)
+        except Exception:
+            logger.exception(
+                "Could not send startup notification to owner %s. "
+                "The owner must open the bot chat and press /start first.",
+                owner_id
+            )
+
+
 def main():
     if not BOT_TOKEN:
         raise RuntimeError("BOT_TOKEN is missing. Create a .env file beside main.py using .env.example.")
@@ -25,7 +63,12 @@ def main():
         raise RuntimeError("OWNER_USER_IDS must contain at least one numeric Telegram ID.")
 
     init_db()
-    app = Application.builder().token(BOT_TOKEN).build()
+    app = (
+        Application.builder()
+        .token(BOT_TOKEN)
+        .post_init(notify_owners_online)
+        .build()
+    )
 
     for name, handler in COMMANDS.items():
         app.add_handler(CommandHandler(name, handler))
@@ -37,7 +80,7 @@ def main():
     app.add_handler(TypeHandler(Update, handle_business_update), group=2)
 
     logger.info("%s v%s starting; owners=%s; database=%s",
-                APP_NAME, APP_VERSION, len(OWNER_USER_IDS), __import__("config").DB_PATH)
+                APP_NAME, APP_VERSION, len(OWNER_USER_IDS), DB_PATH)
     app.run_polling(
         allowed_updates=[
             "message", "callback_query", "business_connection",

@@ -1,6 +1,6 @@
 # 🌌 Aviv Astra
 
-**Version:** 1.7.27  
+**Version:** 1.8.27  
 **Release:** 1.0 generation - first major release  
 **Runtime:** Python 3.11 / python-telegram-bot 22.8  
 **Target hosting:** Kerit Cloud (Python 3.9–3.12)
@@ -19,8 +19,13 @@ Kerit Cloud's published free tier currently lists 256 MB RAM, 30% CPU, 2 GB NVMe
    - `OWNER_USER_IDS` — comma-separated owner Telegram IDs (default owner: `8079498739`).
    - `DB_PATH` — optional database file path. Default: `data/aviv_astra.sqlite3`.
    - `LOG_LEVEL` — optional, default `INFO`.
+   - `API_TOKEN` — long random secret required to enable the companion-app API.
+   - `API_HOST` — API bind address, default `0.0.0.0`.
+   - `API_PORT` — API port, default `8000`; the hosting platform's `PORT` takes precedence.
 5. Ensure the project directory is on Kerit's persistent server storage. If Kerit provides a dedicated persistent mount path, set `DB_PATH` to a file inside that mount.
 6. Deploy and inspect the console. The bot uses long polling, so no public webhook URL is needed.
+
+The management API is disabled until `API_TOKEN` is configured. It exposes authenticated read-only endpoints: `/v1/health`, `/v1/overview`, `/v1/events`, and `/v1/users`. Put the service behind HTTPS before connecting the Android app; never embed the Telegram bot token in the app.
 
 The database path is intentionally relative by default. Do not assume a `/data` mount exists unless the Kerit panel or support confirms it. Back up the SQLite file independently.
 
@@ -88,6 +93,7 @@ Users connect the bot through Telegram's built-in Chat Automation screen: Settin
   - `user.py` — user-facing menus, colored button layouts, profile and HTML-formatted help.
   - `router.py` — command routing and message handling.
   - `logger.py` — formatted Chat Automation Secretary notifications with escaped message excerpts.
+  - `api.py` — authenticated read-only management API for the companion Android app.
 - `tests/` — automated tests.
 
 ## Security notes

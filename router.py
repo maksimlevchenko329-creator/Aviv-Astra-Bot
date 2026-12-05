@@ -72,9 +72,13 @@ async def unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    # This router is only for direct messages sent to the bot.
+    # Business updates are handled separately by logger.py.
+    if update.message is None:
+        return
     user = update.effective_user
-    message = update.effective_message
-    if not user or not message:
+    message = update.message
+    if not user:
         return
     if not message.text:
         status = status_for(user)

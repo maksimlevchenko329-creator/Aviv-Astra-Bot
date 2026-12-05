@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import html
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import ContextTypes
 
@@ -13,12 +14,12 @@ def _owner_card(user_id: int, row) -> str:
     username = row["submitted_username"] or "не указан"
     return (
         "📝 Новая заявка Aviv Astra\n\n"
-        f"Имя: {row['form_name']}\n"
-        f"Возраст: {row['age']}\n"
-        f"Пол: {row['gender']}\n"
-        f"Username: {username}\n"
-        f"Telegram ID: {user_id}\n"
-        f"Заявка: {row['submitted_at']}"
+        f"👤 <b>Имя:</b> {html.escape(str(row['form_name'] or '—'))}\n"
+        f"🎂 <b>Возраст:</b> {html.escape(str(row['age'] or '—'))}\n"
+        f"⚧ <b>Пол:</b> {html.escape(str(row['gender'] or '—'))}\n"
+        f"🔗 <b>Username:</b> {html.escape(str(username))}\n"
+        f"🆔 <b>Telegram ID:</b> <code>{user_id}</code>\n"
+        f"🕒 <b>Заявка:</b> <code>{html.escape(str(row['submitted_at'] or '—'))}</code>"
     )
 
 
@@ -76,7 +77,8 @@ async def handle_registration_message(update: Update, context: ContextTypes.DEFA
             await message.reply_text("Имя должно содержать от 2 до 60 символов. Попробуйте ещё раз.")
             return True
         update_user(user.id, draft_name=value, registration_step="age")
-        await message.reply_text("Сколько вам лет? Укажите число.")
+        await message.reply_text("🎂 <b>Шаг 2 из 4 · Возраст</b>
+Укажите количество полных лет.")
         return True
     if step == "age":
         if not value.isdigit() or not 1 <= int(value) <= 120:
@@ -85,7 +87,8 @@ async def handle_registration_message(update: Update, context: ContextTypes.DEFA
         update_user(user.id, draft_age=int(value), registration_step="gender")
         buttons = [[InlineKeyboardButton(g, callback_data=f"reg:gender:{i}")]
                    for i, g in enumerate(GENDER_OPTIONS)]
-        await message.reply_text("Укажите ваш пол:", reply_markup=InlineKeyboardMarkup(buttons))
+        await message.reply_text("⚧ <b>Шаг 3 из 4 · Пол</b>
+Выберите подходящий вариант:", reply_markup=InlineKeyboardMarkup(buttons))
         return True
     if step == "username":
         clean = value.removeprefix("@").strip()
@@ -111,7 +114,8 @@ async def _show_confirmation(update: Update, context: ContextTypes.DEFAULT_TYPE)
         "Проверьте анкету перед отправкой:\n\n"
         f"Имя: {row['draft_name']}\nВозраст: {row['draft_age']}\n"
         f"Пол: {row['draft_gender']}\nUsername: {row['submitted_username']}\n\n"
-        "Отправить заявку владельцу?"
+        "━━━━━━━━━━━━━━━━━━
+<b>Отправить заявку владельцу?</b>"
     )
     keyboard = [[
         InlineKeyboardButton("✅ Отправить", callback_data="reg:submit"),
@@ -147,7 +151,8 @@ async def handle_registration_callback(update: Update, context: ContextTypes.DEF
         if index < 0 or index >= len(GENDER_OPTIONS):
             return True
         update_user(user.id, draft_gender=GENDER_OPTIONS[index], registration_step="username")
-        await query.edit_message_text("Укажите ваш Telegram username (например, @username). Если его нет, отправьте «нет».")
+        await query.edit_message_text("🔗 <b>Шаг 4 из 4 · Telegram username</b>
+Укажите @username. Если его нет, отправьте «нет».")
         return True
     if action == "restart":
         update_user(user.id, status="unregistered", registration_step="name",
@@ -173,6 +178,7 @@ async def handle_registration_callback(update: Update, context: ContextTypes.DEF
                 owner_id, _owner_card(user.id, final_row),
                 reply_markup=InlineKeyboardMarkup(keyboard)
             )
-        await query.edit_message_text("✅ Заявка отправлена владельцу. Ожидайте решения.")
+        await query.edit_message_text("✅ <b>Заявка отправлена</b>
+Владелец рассмотрит её и сообщит о решении.")
         return True
     return True

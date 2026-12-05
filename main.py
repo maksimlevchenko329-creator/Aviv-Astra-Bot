@@ -11,10 +11,9 @@ from telegram import Update, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import Application, CommandHandler, ContextTypes, TypeHandler, MessageHandler, filters
 
 APP_NAME = "Aviv Astra"
-APP_VERSION = "0.2.1"
+APP_VERSION = "0.3.0"
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
-OWNER_USER_ID_RAW = os.getenv("OWNER_USER_ID", "").strip()
-OWNER_SETUP_CODE = os.getenv("OWNER_SETUP_CODE", "").strip()
+OWNER_USER_IDS_RAW = os.getenv("OWNER_USER_IDS", "8079498739").strip()
 DB_PATH = Path(os.getenv("DB_PATH", "/data/aviv_astra.sqlite3"))
 
 logging.basicConfig(
@@ -28,29 +27,24 @@ def utc_now() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def is_owner(user_id: int | None) -> bool:
-    if user_id is None:
-        return False
-    with open_db() as conn:
-        return conn.execute(
-            "SELECT 1 FROM owners WHERE user_id=?", (user_id,)
-        ).fetchone() is not None
-
-
 def get_owner_ids() -> list[int]:
-    with open_db() as conn:
-        return [int(row["user_id"]) for row in conn.execute(
-            "SELECT user_id FROM owners ORDER BY added_at"
-        ).fetchall()]
+    """Return configured Telegram user IDs allowed to use the control panel."""
+    values: list[int] = []
+    for item in OWNER_USER_IDS_RAW.split(","):
+        item = item.strip()
+        if not item:
+            continue
+        try:
+            values.append(int(item))
+        except ValueError as exc:
+            raise RuntimeError(
+                "OWNER_USER_IDS must contain comma-separated numeric Telegram user IDs."
+            ) from exc
+    return sorted(set(values))
 
 
-def get_owner_id() -> int | None:
-    if not OWNER_USER_ID_RAW:
-        return None
-    try:
-        return int(OWNER_USER_ID_RAW)
-    except ValueError:
-        raise RuntimeError("OWNER_USER_ID must be a numeric Telegram user ID.")
+def is_owner(user_id: int | None) -> bool:
+    return user_id is not None and user_id in get_owner_ids()
 
 
 @contextmanager
@@ -134,15 +128,7 @@ def init_db() -> None:
         columns = {
             row["name"] for row in conn.execute("PRAGMA table_info(messages)")
         }
-        if OWNER_USER_ID_RAW:
-            try:
-                primary_owner = int(OWNER_USER_ID_RAW)
-                conn.execute(
-                    "INSERT OR IGNORE INTO owners (user_id, added_at, added_by) VALUES (?, ?, ?)",
-                    (primary_owner, utc_now(), primary_owner),
-                )
-            except ValueError:
-                raise RuntimeError("OWNER_USER_ID must be a numeric Telegram user ID.")
+        get_owner_ids()
         if "chat_username" not in columns:
             conn.execute("ALTER TABLE messages ADD COLUMN chat_username TEXT")
 
@@ -459,11 +445,10 @@ async def handle_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     with open_db() as conn:
         messages = conn.execute("SELECT COUNT(*) AS n FROM messages").fetchone()["n"]
         connections = conn.execute("SELECT COUNT(*) AS n FROM business_connections WHERE is_enabled=1").fetchone()["n"]
-        owners = conn.execute("SELECT COUNT(*) AS n FROM owners").fetchone()["n"]
     await update.effective_message.reply_text(
         f"🌌 {APP_NAME} v{APP_VERSION}\n"
         "Состояние: 🟢 запущен\n"
-        f"Владельцев: {owners}\n"
+        f"Владельцев: {len(get_owner_ids())}\n"
         f"Активных Business-подключений: {connections}\n"
         f"Сообщений в базе: {messages}"
     )
@@ -494,46 +479,6 @@ async def handle_owners(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     )
 
 
-async def handle_owner_bootstrap(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    message = update.effective_message
-    user = update.effective_user
-    if message is None or user is None:
-        return
-    if message.chat.type != "private":
-        await message.reply_text("⛔ Команда работает только в личном чате с ботом.")
-        return
-
-    # An unset host-side secret is treated exactly like a wrong secret.
-    supplied = " ".join(context.args).strip()
-    if not OWNER_SETUP_CODE or supplied != f"code={OWNER_SETUP_CODE}":
-        await message.reply_text("⛔ Код не совпадает.")
-        return
-
-    with open_db() as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        used = conn.execute(
-            "SELECT value FROM app_state WHERE key='owner_setup_used'"
-        ).fetchone()
-        if used is not None and used["value"] == "1":
-            await message.reply_text("⛔ Одноразовая команда уже использована.")
-            return
-
-        conn.execute(
-            "INSERT OR IGNORE INTO owners (user_id, added_at, added_by) VALUES (?, ?, ?)",
-            (user.id, utc_now(), user.id),
-        )
-        conn.execute(
-            "INSERT INTO app_state (key, value) VALUES ('owner_setup_used', '1') "
-            "ON CONFLICT(key) DO UPDATE SET value='1'"
-        )
-
-    await message.reply_text(
-        f"✅ Доступ владельца выдан. Ваш ID: `{user.id}`\n"
-        "Одноразовая команда больше не сработает."
-    )
-    logger.warning("Initial owner bootstrap completed for user_id=%s", user.id)
-
-
 async def handle_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_message or not await require_owner(update):
         return
@@ -547,8 +492,6 @@ async def handle_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
 
 async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    owner_id = get_owner_id()
-
     if update.business_connection:
         connection = update.business_connection
         if not is_owner(connection.user.id):
@@ -673,10 +616,10 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 def main() -> None:
     if not BOT_TOKEN:
-        raise RuntimeError("BOT_TOKEN is missing. Add it in FadeHost environment variables.")
-    owner_id = get_owner_id()
-    if owner_id is None:
-        logger.warning("OWNER_USER_ID is not set; one-time owner bootstrap may be used if configured.")
+        raise RuntimeError("BOT_TOKEN is missing. Set the BOT_TOKEN environment variable.")
+    configured_owners = get_owner_ids()
+    if not configured_owners:
+        raise RuntimeError("OWNER_USER_IDS is empty. Configure at least one Telegram user ID.")
 
     init_db()
     application = Application.builder().token(BOT_TOKEN).build()
@@ -691,7 +634,6 @@ def main() -> None:
     application.add_handler(CommandHandler("status", handle_status))
     application.add_handler(CommandHandler("stats", handle_stats))
     application.add_handler(CommandHandler("owners", handle_owners))
-    application.add_handler(CommandHandler(["mipkipipkipwner", "mipkipipipwner"], handle_owner_bootstrap))
     application.add_handler(MessageHandler(filters.COMMAND, handle_unknown_command))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_menu))
     application.add_handler(TypeHandler(Update, handle_update))
@@ -703,7 +645,10 @@ def main() -> None:
         "edited_business_message",
         "deleted_business_messages",
     ]
-    logger.info("%s v%s starting; database=%s", APP_NAME, APP_VERSION, DB_PATH)
+    logger.info(
+        "%s v%s starting; owners=%s; database=%s",
+        APP_NAME, APP_VERSION, len(configured_owners), DB_PATH
+    )
     application.run_polling(
         allowed_updates=allowed_updates,
         drop_pending_updates=False,

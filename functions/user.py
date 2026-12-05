@@ -278,11 +278,30 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_message or not await gate(update, context):
         return
     owner = is_owner(update.effective_user.id)
-    await update.effective_message.reply_text(
-        _home_text(),
-        parse_mode=ParseMode.HTML,
-        reply_markup=_home_keyboard(owner),
-    )
+    # Start with the user's current avatar as the menu media. Telegram can then
+    # update the caption in place for every inline navigation action.
+    avatar_id = None
+    try:
+        photos = await context.bot.get_user_profile_photos(update.effective_user.id, limit=1)
+        if photos.total_count and photos.photos and photos.photos[0]:
+            avatar_id = photos.photos[0][-1].file_id
+    except Exception:
+        avatar_id = None
+
+    if avatar_id:
+        await update.effective_message.reply_photo(
+            avatar_id,
+            caption=_home_text(),
+            parse_mode=ParseMode.HTML,
+            reply_markup=_home_keyboard(owner),
+        )
+    else:
+        await update.effective_message.reply_text(
+            _home_text(),
+            parse_mode=ParseMode.HTML,
+            reply_markup=_home_keyboard(owner),
+        )
+
     # Remove any old persistent reply keyboard left by earlier bot versions.
     await update.effective_message.reply_text(
         "⌨️ <i>Старая клавиатура отключена. Управление находится под сообщением выше.</i>",

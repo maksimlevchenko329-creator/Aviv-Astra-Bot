@@ -75,6 +75,44 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     message = update.effective_message
     if not user or not message:
         return
+    if not message.text:
+        status = status_for(user)
+        if status == "blacklisted":
+            await gate(update, context)
+        elif status not in {"approved", "pupi"} and not is_owner(user.id):
+            await message.reply_text("🔐 Для использования Aviv Astra необходимо пройти регистрацию. Отправьте /register.")
+        return
+
+    text = message.text.strip()
+    # Slash commands are handled in the default handler group. Do not treat
+    # their text as an answer to an in-progress registration form.
+    if text.startswith("/"):
+        return
+
+    match = re.match(r"^!([A-Za-z_][A-Za-z0-9_]*)(?:@\w+)?(?:\s+(.*))?$", text)
+    if match:
+        name = match.group(1).lower()
+        args_text = match.group(2) or ""
+        status = status_for(user)
+        if status == "pupi" and name != "register":
+            return
+        handler = COMMANDS.get(name)
+        if handler is None:
+            if status == "approved" or is_owner(user.id):
+                await unknown_command(update, context)
+            elif status == "blacklisted":
+                await gate(update, context)
+            else:
+                await message.reply_text("🔐 Для использования Aviv Astra необходимо пройти регистрацию. Отправьте /register.")
+            return
+        original = context.args
+        context.args = args_text.split() if args_text else []
+        try:
+            await handler(update, context)
+        finally:
+            context.args = original
+        return
+
     status = status_for(user)
     if status == "blacklisted":
         await gate(update, context)
@@ -82,26 +120,9 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if status == "pupi":
         return
     if status != "approved" and not is_owner(user.id):
-        if message.text:
-            await handle_registration_message(update, context)
-        else:
-            await message.reply_text("🔐 Для использования Aviv Astra необходимо пройти регистрацию. Отправьте /register.")
-        return
-    if not message.text:
-        return
-    text = message.text.strip()
-    match = re.match(r"^!([A-Za-z_][A-Za-z0-9_]*)(?:@\w+)?(?:\s+(.*))?$", text)
-    if not match:
-        return
-    name = match.group(1).lower()
-    args_text = match.group(2) or ""
-    handler = COMMANDS.get(name)
-    if handler is None:
-        await unknown_command(update, context)
-        return
-    original = context.args
-    context.args = args_text.split() if args_text else []
-    try:
-        await handler(update, context)
-    finally:
-        context.args = original
+        row = get_user(user.id)
+        if row and row["registration_step"]:
+            handled = await handle_registration_message(update, context)
+            if handled:
+                return
+        await message.reply_text("🔐 Для использования Aviv Astra необходимо пройти регистрацию. Отправьте /register.")

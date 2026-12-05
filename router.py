@@ -10,15 +10,6 @@ from admin import pending_command, users_command, restrict_command, unrestrict_c
 from logger import handle_update as handle_business_update
 
 
-COMMANDS = {
-    "start": start, "menu": menu, "profile": profile, "help": help_command,
-    "register": start_registration, "status": status_command, "ping": ping,
-    "about": about, "secretary": secretary, "id": _id,
-    "pending": pending_command, "users": users_command, "restrict": restrict_command,
-    "unrestrict": unrestrict_command, "blacklist": blocklist_command, "pupi": pupi_command,
-    "connections": connections, "logger": logger_command, "stats": stats_command,
-}
-
 
 async def _id(update, context):
     if await gate(update, context):
@@ -60,6 +51,16 @@ async def logger_command(update, context):
 
 async def stats_command(update, context):
     await logger_command(update, context)
+
+
+COMMANDS = {
+    "start": start, "menu": menu, "profile": profile, "help": help_command,
+    "register": start_registration, "status": status_command, "ping": ping,
+    "about": about, "secretary": secretary, "id": _id,
+    "pending": pending_command, "users": users_command, "restrict": restrict_command,
+    "unrestrict": unrestrict_command, "blacklist": blocklist_command, "pupi": pupi_command,
+    "connections": connections, "logger": logger_command, "stats": stats_command,
+}
 
 
 async def unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE):

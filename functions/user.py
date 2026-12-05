@@ -278,6 +278,14 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_message or not await gate(update, context):
         return
     owner = is_owner(update.effective_user.id)
+    # Remove the old persistent reply keyboard before displaying the new menu.
+    # This is needed only once after upgrading from the old menu implementation.
+    await update.effective_message.reply_text(
+        "⌨️ <i>Клавиатура скрыта. Управление находится под меню.</i>",
+        parse_mode=ParseMode.HTML,
+        reply_markup=ReplyKeyboardRemove(),
+    )
+
     # Start with the user's current avatar as the menu media. Telegram can then
     # update the caption in place for every inline navigation action.
     avatar_id = None
@@ -302,12 +310,6 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             reply_markup=_home_keyboard(owner),
         )
 
-    # Remove any old persistent reply keyboard left by earlier bot versions.
-    await update.effective_message.reply_text(
-        "⌨️ <i>Старая клавиатура отключена. Управление находится под сообщением выше.</i>",
-        parse_mode=ParseMode.HTML,
-        reply_markup=ReplyKeyboardRemove(),
-    )
 
 
 async def profile(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:

@@ -42,9 +42,11 @@ async def notify_owners_online(app: Application) -> None:
     app.bot_data["started_monotonic"] = time.monotonic()
     started_at = datetime.now(timezone.utc).strftime("%d.%m.%Y %H:%M:%S UTC")
     message = (
-        f"🟢 {APP_NAME} v{APP_VERSION} запущен и онлайн.\n"
-        f"Время запуска: {started_at}\n"
-        "Режим: polling"
+        f"🌌 <b>{APP_NAME}</b> <code>v{APP_VERSION}</code>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        "🟢 <b>СИСТЕМА ЗАПУЩЕНА</b>\n"
+        f"🕒 Время запуска: <code>{started_at}</code>\n"
+        "⚙️ Режим: <code>Long Polling</code>"
     )
     for owner_id in OWNER_USER_IDS:
         try:

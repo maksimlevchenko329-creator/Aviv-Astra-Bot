@@ -1,0 +1,126 @@
+import json
+import logging
+from datetime import datetime, timezone
+
+from telegram import Update
+from telegram.ext import ContextTypes
+
+from access import is_owner
+from config import OWNER_USER_IDS
+from database import db, now_iso
+
+logger = logging.getLogger("Aviv Astra.Logger")
+
+
+def _message_type(message):
+    for field in ("photo", "video", "animation", "document", "audio", "voice",
+                  "video_note", "sticker", "contact", "location", "venue", "poll", "dice"):
+        value = getattr(message, field, None)
+        if value is not None:
+            return field
+    return "text" if message.text else "caption" if message.caption else "other"
+
+
+def _save_message(connection_id, message, update_id, edited=False):
+    sender = message.from_user
+    snapshot = message.to_json()
+    body = message.text or message.caption
+    kind = _message_type(message)
+    now = now_iso()
+    with db() as conn:
+        row = conn.execute(
+            "SELECT version_count, current_json FROM messages WHERE connection_id=? AND chat_id=? AND message_id=?",
+            (connection_id, message.chat_id, message.message_id)
+        ).fetchone()
+        if row is None:
+            version = 1
+            conn.execute("""
+                INSERT INTO messages(connection_id,chat_id,message_id,sender_id,sender_username,
+                sender_name,chat_username,message_type,current_text,current_json,version_count,
+                is_deleted,created_at,updated_at)
+                VALUES(?,?,?,?,?,?,?,?,?,?,1,0,?,?)
+            """, (connection_id,message.chat_id,message.message_id,
+                  sender.id if sender else None, sender.username if sender else None,
+                  sender.full_name if sender else None, message.chat.username, kind, body,
+                  snapshot, now, now))
+        else:
+            if not edited or row["current_json"] == snapshot:
+                return int(row["version_count"]), False
+            version = int(row["version_count"]) + 1
+            conn.execute("""
+                UPDATE messages SET current_text=?,current_json=?,version_count=?,
+                message_type=?,is_deleted=0,updated_at=?
+                WHERE connection_id=? AND chat_id=? AND message_id=?
+            """, (body,snapshot,version,kind,now,connection_id,message.chat_id,message.message_id))
+        conn.execute("""
+            INSERT OR IGNORE INTO message_versions(connection_id,chat_id,message_id,
+            version_number,update_id,message_json,message_text,message_type,recorded_at)
+            VALUES(?,?,?,?,?,?,?,?,?)
+        """, (connection_id,message.chat_id,message.message_id,version,update_id,snapshot,body,kind,now))
+        return version, True
+
+
+def _connection(connection_id):
+    with db() as conn:
+        return conn.execute("SELECT * FROM business_connections WHERE connection_id=?", (connection_id,)).fetchone()
+
+
+async def _notify_owner(context, connection_id, text):
+    row = _connection(connection_id)
+    if row and row["is_enabled"]:
+        await context.bot.send_message(chat_id=row["owner_chat_id"], text=text)
+
+
+async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if update.business_connection:
+        connection = update.business_connection
+        if not is_owner(connection.user.id):
+            logger.warning("Rejected Business connection for user_id=%s", connection.user.id)
+            return
+        rights = connection.rights.to_dict() if connection.rights else {}
+        with db() as conn:
+            conn.execute("""
+                INSERT INTO business_connections(connection_id,owner_user_id,owner_chat_id,
+                is_enabled,rights_json,updated_at) VALUES(?,?,?,?,?,?)
+                ON CONFLICT(connection_id) DO UPDATE SET owner_user_id=excluded.owner_user_id,
+                owner_chat_id=excluded.owner_chat_id,is_enabled=excluded.is_enabled,
+                rights_json=excluded.rights_json,updated_at=excluded.updated_at
+            """, (connection.id,connection.user.id,connection.user_chat_id,
+                  int(connection.is_enabled),json.dumps(rights),now_iso()))
+        if connection.is_enabled:
+            await context.bot.send_message(connection.user_chat_id, "🌌 Aviv Astra подключён к Telegram Business. Секретарь готов.")
+        return
+
+    message = update.business_message or update.edited_business_message
+    if message:
+        connection_id = message.business_connection_id
+        row = _connection(connection_id)
+        if not row or not row["is_enabled"] or not is_owner(row["owner_user_id"]):
+            return
+        edited = update.edited_business_message is not None
+        version, changed = _save_message(connection_id, message, update.update_id, edited)
+        if edited and changed:
+            await _notify_owner(context, connection_id,
+                f"✏️ Сообщение изменено. Чат ID: {message.chat_id}\n"
+                f"Предыдущая версия: {version - 1}\nНовая версия: {version}\n"
+                f"Текст: {(message.text or message.caption or '[медиа]')[:2500]}")
+        return
+
+    deleted = update.deleted_business_messages
+    if deleted:
+        row = _connection(deleted.business_connection_id)
+        if not row or not row["is_enabled"]:
+            return
+        for message_id in deleted.message_ids:
+            with db() as conn:
+                saved = conn.execute("""
+                    SELECT * FROM messages WHERE connection_id=? AND chat_id=? AND message_id=?
+                """, (deleted.business_connection_id,deleted.chat.id,message_id)).fetchone()
+                if saved:
+                    conn.execute("""
+                        UPDATE messages SET is_deleted=1,updated_at=?
+                        WHERE connection_id=? AND chat_id=? AND message_id=?
+                    """, (now_iso(),deleted.business_connection_id,deleted.chat.id,message_id))
+            text = saved["current_text"] if saved and saved["current_text"] else "[медиа или сообщение без текста]"
+            await _notify_owner(context, deleted.business_connection_id,
+                f"🗑 Сообщение удалено. Чат ID: {deleted.chat.id}\nID сообщения: {message_id}\n{text[:2500]}")

@@ -1,0 +1,107 @@
+import re
+from telegram import Update
+from telegram.ext import ContextTypes
+
+from access import gate, is_owner, status_for
+from database import get_user
+from registration import start_registration, handle_registration_message
+from user import start, menu, profile, help_command, status_command, ping, about, secretary
+from admin import pending_command, users_command, restrict_command, unrestrict_command, blocklist_command, pupi_command
+from logger import handle_update as handle_business_update
+
+
+COMMANDS = {
+    "start": start, "menu": menu, "profile": profile, "help": help_command,
+    "register": start_registration, "status": status_command, "ping": ping,
+    "about": about, "secretary": secretary, "id": _id,
+    "pending": pending_command, "users": users_command, "restrict": restrict_command,
+    "unrestrict": unrestrict_command, "blacklist": blocklist_command, "pupi": pupi_command,
+    "connections": connections, "logger": logger_command, "stats": stats_command,
+}
+
+
+async def _id(update, context):
+    if await gate(update, context):
+        await update.effective_message.reply_text(f"Ваш Telegram ID: {update.effective_user.id}")
+
+
+async def connections(update, context):
+    if not await gate(update, context):
+        return
+    if not is_owner(update.effective_user.id):
+        await update.effective_message.reply_text("⛔ Команда доступна владельцу.")
+        return
+    from database import db
+    with db() as conn:
+        rows = conn.execute("SELECT connection_id,is_enabled FROM business_connections").fetchall()
+    if not rows:
+        await update.effective_message.reply_text("Business-подключений пока нет.")
+        return
+    await update.effective_message.reply_text("\n".join(
+        f"• {r['connection_id'][:14]}… — {'активно' if r['is_enabled'] else 'отключено'}" for r in rows
+    ))
+
+
+async def logger_command(update, context):
+    if not await gate(update, context):
+        return
+    if not is_owner(update.effective_user.id):
+        await update.effective_message.reply_text("⛔ Команда доступна владельцу.")
+        return
+    from database import db
+    with db() as conn:
+        count = conn.execute("SELECT COUNT(*) n FROM messages").fetchone()["n"]
+        deleted = conn.execute("SELECT COUNT(*) n FROM messages WHERE is_deleted=1").fetchone()["n"]
+        versions = conn.execute("SELECT COUNT(*) n FROM message_versions").fetchone()["n"]
+    await update.effective_message.reply_text(
+        f"🗂 Секретарь\nСообщений: {count}\nУдалённых: {deleted}\nВерсий: {versions}"
+    )
+
+
+async def stats_command(update, context):
+    await logger_command(update, context)
+
+
+async def unknown_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    if user and is_owner(user.id):
+        await update.effective_message.reply_text("Неизвестная команда. Используйте /help.")
+        return
+    await gate(update, context)
+
+
+async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    message = update.effective_message
+    if not user or not message:
+        return
+    status = status_for(user)
+    if status == "blacklisted":
+        await gate(update, context)
+        return
+    if status == "pupi":
+        return
+    if status != "approved" and not is_owner(user.id):
+        if message.text:
+            await handle_registration_message(update, context)
+        else:
+            await message.reply_text("🔐 Для использования Aviv Astra необходимо пройти регистрацию. Отправьте /register.")
+        return
+    if not message.text:
+        return
+    text = message.text.strip()
+    match = re.match(r"^!([A-Za-z_][A-Za-z0-9_]*)(?:@\w+)?(?:\s+(.*))?$", text)
+    if not match:
+        return
+    name = match.group(1).lower()
+    args_text = match.group(2) or ""
+    handler = COMMANDS.get(name)
+    if handler is None:
+        await unknown_command(update, context)
+        return
+    original = context.args
+    context.args = args_text.split() if args_text else []
+    try:
+        await handler(update, context)
+    finally:
+        context.args = original

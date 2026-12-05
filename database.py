@@ -1,0 +1,174 @@
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Iterator
+
+from config import DB_PATH
+
+
+def now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+@contextmanager
+def db() -> Iterator[sqlite3.Connection]:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, timeout=30)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.execute("PRAGMA busy_timeout=30000")
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+
+def init_db() -> None:
+    with db() as conn:
+        conn.executescript("""
+        CREATE TABLE IF NOT EXISTS users (
+            user_id INTEGER PRIMARY KEY,
+            telegram_username TEXT,
+            first_name TEXT,
+            status TEXT NOT NULL DEFAULT 'unregistered',
+            form_name TEXT,
+            age INTEGER,
+            gender TEXT,
+            submitted_username TEXT,
+            registration_step TEXT,
+            draft_name TEXT,
+            draft_age INTEGER,
+            draft_gender TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            submitted_at TEXT,
+            status_until TEXT,
+            restriction_reason TEXT
+        );
+        CREATE TABLE IF NOT EXISTS moderation_logs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER NOT NULL,
+            action TEXT NOT NULL,
+            details TEXT,
+            created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_users_status ON users(status);
+        CREATE TABLE IF NOT EXISTS business_connections (
+            connection_id TEXT PRIMARY KEY,
+            owner_user_id INTEGER NOT NULL,
+            owner_chat_id INTEGER NOT NULL,
+            is_enabled INTEGER NOT NULL DEFAULT 1,
+            rights_json TEXT NOT NULL DEFAULT '{}',
+            updated_at TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS messages (
+            connection_id TEXT NOT NULL,
+            chat_id INTEGER NOT NULL,
+            message_id INTEGER NOT NULL,
+            sender_id INTEGER,
+            sender_username TEXT,
+            sender_name TEXT,
+            chat_username TEXT,
+            message_type TEXT NOT NULL,
+            current_text TEXT,
+            current_json TEXT NOT NULL,
+            version_count INTEGER NOT NULL DEFAULT 1,
+            is_deleted INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            PRIMARY KEY (connection_id, chat_id, message_id)
+        );
+        CREATE TABLE IF NOT EXISTS message_versions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            connection_id TEXT NOT NULL,
+            chat_id INTEGER NOT NULL,
+            message_id INTEGER NOT NULL,
+            version_number INTEGER NOT NULL,
+            update_id INTEGER,
+            message_json TEXT NOT NULL,
+            message_text TEXT,
+            message_type TEXT NOT NULL,
+            recorded_at TEXT NOT NULL,
+            UNIQUE (connection_id, chat_id, message_id, version_number),
+            UNIQUE (update_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_messages_chat
+            ON messages(connection_id, chat_id, message_id);
+        """)
+        columns = {row["name"] for row in conn.execute("PRAGMA table_info(messages)")}
+        if "chat_username" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN chat_username TEXT")
+
+
+def get_user(user_id: int):
+    with db() as conn:
+        return conn.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
+
+
+def ensure_user(user_id: int, username: str | None, first_name: str | None):
+    now = now_iso()
+    with db() as conn:
+        conn.execute("""
+            INSERT INTO users(user_id, telegram_username, first_name, status, created_at, updated_at)
+            VALUES (?, ?, ?, 'unregistered', ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                telegram_username=excluded.telegram_username,
+                first_name=excluded.first_name,
+                updated_at=excluded.updated_at
+        """, (user_id, username, first_name, now, now))
+        return conn.execute("SELECT * FROM users WHERE user_id=?", (user_id,)).fetchone()
+
+
+def update_user(user_id: int, **fields) -> None:
+    allowed = {
+        "status", "form_name", "age", "gender", "submitted_username",
+        "registration_step", "draft_name", "draft_age", "draft_gender",
+        "submitted_at", "status_until", "restriction_reason"
+    }
+    fields = {key: value for key, value in fields.items() if key in allowed}
+    if not fields:
+        return
+    fields["updated_at"] = now_iso()
+    assignments = ", ".join(f"{key}=?" for key in fields)
+    with db() as conn:
+        conn.execute(
+            f"UPDATE users SET {assignments} WHERE user_id=?",
+            (*fields.values(), user_id)
+        )
+
+
+def log_moderation(user_id: int, action: str, details: str = "") -> None:
+    with db() as conn:
+        conn.execute(
+            "INSERT INTO moderation_logs(user_id, action, details, created_at) VALUES (?, ?, ?, ?)",
+            (user_id, action, details, now_iso())
+        )
+
+
+def list_users(status: str | None = None):
+    with db() as conn:
+        if status:
+            return conn.execute(
+                "SELECT * FROM users WHERE status=? ORDER BY updated_at DESC", (status,)
+            ).fetchall()
+        return conn.execute("SELECT * FROM users ORDER BY updated_at DESC").fetchall()
+
+
+def expire_pupi(user_id: int) -> bool:
+    row = get_user(user_id)
+    if not row or row["status"] != "pupi" or not row["status_until"]:
+        return False
+    try:
+        until = datetime.fromisoformat(row["status_until"])
+    except ValueError:
+        return False
+    if until <= datetime.now(timezone.utc):
+        update_user(user_id, status="unregistered", status_until=None, restriction_reason=None)
+        log_moderation(user_id, "pupi_expired")
+        return True
+    return False

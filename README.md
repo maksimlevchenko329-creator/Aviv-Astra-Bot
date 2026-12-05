@@ -1,116 +1,92 @@
 # 🌌 Aviv Astra
 
-**Version:** `0.3.0`  
-**Stage:** 0 — pre-release  
-**Module:** Logger  
-**Runtime:** Python 3.11+ / python-telegram-bot 22.8
+**Version:** 0.4.0  
+**Runtime:** Python 3.11 / python-telegram-bot 22.8  
+**Target hosting:** Kerit Cloud (Python 3.9–3.12)
 
-Aviv Astra is a Telegram Business assistant. The Logger stores messages delivered through an explicitly connected Telegram Business account, preserves distinct edited versions, and reports deletions when Telegram sends a deletion update.
+Aviv Astra is a Telegram assistant with registration approval, access moderation and a Telegram Business Secretary (Logger).
 
-## Access control
+## Kerit Cloud deployment
 
-The control panel is restricted by numeric Telegram user ID.
+Kerit Cloud's published free tier currently lists 256 MB RAM, 30% CPU, 2 GB NVMe storage, Python 3.9–3.12, persistent server storage, automatic restarts and no sleep mode. Free-tier renewal/eligibility rules may apply; check the current panel before deployment.
 
-- `OWNER_USER_IDS` is a comma-separated allowlist of owner IDs.
-- The default owner ID in `.env.example` is `8079498739`.
-- Only IDs in this allowlist can use bot commands and the control panel.
-- There is no password, one-time setup code, or public owner-registration command.
-- If the allowlist is empty or malformed, the application refuses to start.
+1. Select the Python 3.11 or 3.12 runtime.
+2. Connect this repository through Git deployment, or upload the ZIP contents.
+3. Set the start command to `python -u main.py`.
+4. Add environment variables in the panel:
+   - `BOT_TOKEN` — token from @BotFather.
+   - `OWNER_USER_IDS` — comma-separated owner Telegram IDs (default owner: `8079498739`).
+   - `DB_PATH` — optional database file path. Default: `data/aviv_astra.sqlite3`.
+   - `LOG_LEVEL` — optional, default `INFO`.
+5. Ensure the project directory is on Kerit's persistent server storage. If Kerit provides a dedicated persistent mount path, set `DB_PATH` to a file inside that mount.
+6. Deploy and inspect the console. The bot uses long polling, so no public webhook URL is needed.
 
-To add another owner, append their numeric Telegram ID to `OWNER_USER_IDS`, separated by a comma. Keep this configuration private.
+The database path is intentionally relative by default. Do not assume a `/data` mount exists unless the Kerit panel or support confirms it. Back up the SQLite file independently.
 
-## Configuration
+## Registration
 
-Set these environment variables in the hosting platform:
+A user must complete a four-field application:
+- Name
+- Age
+- Gender
+- Telegram username
 
-| Variable | Required | Description |
-|---|---|---|
-| `BOT_TOKEN` | Yes | Token from @BotFather |
-| `OWNER_USER_IDS` | Yes | Comma-separated Telegram user IDs allowed to control the bot |
-| `DB_PATH` | No | SQLite path; default: `/data/aviv_astra.sqlite3` |
-| `LOG_LEVEL` | No | Logging level; default: `INFO` |
+Telegram ID is collected automatically. The user reviews the form and confirms submission. Owners receive an approval card with Approve/Reject buttons. Pending users cannot use protected bot features.
 
-Start command:
+## Access statuses
 
-```bash
-python main.py
-```
+- `owner` — full owner access.
+- `approved` — approved user.
+- `unregistered` — can begin registration.
+- `pending` — application awaiting review.
+- `rejected` — application rejected.
+- `pupi` — temporary access restriction; expires automatically.
+- `blacklisted` — indefinite restriction, manually removed by an owner.
 
-The bot uses long polling and does not require a public webhook URL. The selected hosting platform must provide persistent storage if the SQLite archive is expected to survive restarts and redeployments.
+Blacklisted users receive a denial message at most once every five seconds. Pupi-listed users are not notified on ordinary messages; when they attempt registration, the bot denies it and logs/notifies the owner.
 
-## Telegram Business setup
+## Owner commands
 
-1. Create the bot through @BotFather and set `BOT_TOKEN`.
-2. Configure `OWNER_USER_IDS` with the owner's numeric Telegram ID.
-3. Deploy the application.
-4. Connect the bot through Telegram Business settings and grant only the rights required by the intended features.
-5. Keep the bot connected to the chats it is authorized to process.
+- `/pending` — pending applications.
+- `/users` — user status counts.
+- `/restrict blacklist USER_ID [reason]` — add to indefinite blacklist.
+- `/restrict pupi USER_ID DAYS [reason]` — temporary restriction.
+- `/unrestrict USER_ID` — remove restriction and return user to unregistered state.
+- `/blacklist` — list blacklist.
+- `/pupi` — list temporary restrictions.
+- `/connections` — Business connections.
+- `/logger` or `/stats` — Secretary archive counters.
 
-Logger only receives updates that Telegram makes available through the active Business connection and its permissions.
+## User commands
 
-## Commands
-
-- `/start` — owner welcome screen.
-- `/menu` — show the reply-keyboard menu.
+- `/start`, `/menu` — main menu.
+- `/profile` — profile and current Telegram avatar.
 - `/help` — command reference.
-- `/id` — show the current Telegram user ID.
-- `/ping` — test bot response.
+- `/register` — start registration.
+- `/status` — access status.
+- `/ping` — response check.
 - `/about` — project information.
-- `/logger` — archive counters.
-- `/connections` — list Business connections.
-- `/status` — runtime/database overview.
-- `/stats` — archive statistics.
-- `/owners` — list configured owner IDs.
+- `/secretary` — Secretary overview.
+- `/id` — Telegram ID.
 
-All commands and menu actions require an authorized Telegram user ID. Unauthorized users receive the same access-denied response.
+Commands beginning with `!` are also parsed when typed manually (for example `!help`). Telegram's command menu itself supports slash commands, not custom exclamation commands. Unknown slash/exclamation commands return a help hint for authorized users.
 
-## Logger behavior
+## Telegram Business Secretary
 
-- Saves received Business messages in SQLite.
-- Stores Telegram message JSON, text/caption, sender details, message type and media metadata/file identifiers.
-- Adds a version record for each distinct edited-message update.
-- Marks a stored message as deleted when Telegram reports its deletion.
-- Sends the owner a notice containing archived text or a media-type placeholder.
+Connect the bot in Telegram Business settings and grant the necessary rights. The bot processes only Business updates delivered by Telegram for that connection. It stores messages, edited versions and deletion markers in SQLite. Telegram deletion updates do not identify who deleted a message. The current module stores message text and metadata; it does not download permanent copies of media files.
 
-### Telegram API limitations
+## Project structure
 
-- The bot cannot import old chat history. Logging begins only after the Business connection is active and updates are delivered.
-- Telegram's deletion update contains the chat and deleted message IDs, **not the identity of the person who deleted the message**. Notices therefore report that a message was deleted without claiming who deleted it.
-- This version stores media metadata and file identifiers, not a separate permanent copy of each media file.
-- Only chats and message events made available by the Business connection and its permissions can be logged.
-- The project does not bypass Telegram permissions or access chats outside the connected Business scope.
+- `main.py` — application assembly and polling.
+- `config.py` — environment configuration.
+- `database.py` — SQLite schema and persistence.
+- `access.py` — access checks and blacklist cooldown.
+- `registration.py` — registration flow and owner applications.
+- `admin.py` — owner moderation commands and approval callbacks.
+- `user.py` — user-facing menus, profile and help.
+- `router.py` — command routing and message handling.
+- `logger.py` — Telegram Business Secretary.
 
-## Data and privacy
+## Security notes
 
-Message contents can be sensitive. Use Logger only for chats you are authorized to archive. Keep the repository private, never commit bot tokens, and protect the hosting account and database.
-
-The SQLite database is not committed to GitHub. Its durability depends on the hosting platform's storage configuration. Set up independent backups if the archive is important.
-
-## Local development
-
-Python 3.11+ is recommended.
-
-```bash
-python -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-python main.py
-```
-
-On Windows PowerShell:
-
-```powershell
-.venv\Scripts\Activate.ps1
-python main.py
-```
-
-## Versioning
-
-Format: `STAGE.FEATURES.FIXES`
-
-- `0.1.0` — initial Logger foundation.
-- `0.2.0` — command panel and owner tools.
-- `0.2.1` — access-control and command-handling fixes.
-- `0.3.0` — fixed Telegram-ID allowlist; removed one-time code registration.
-
-A commit does not by itself mean the application has been deployed or verified in production.
+Never commit bot tokens. Keep the repository private if it contains operational details. Registration data (including age and gender) is personal information: restrict access to the database, use it only for access administration, and delete records that are no longer needed.

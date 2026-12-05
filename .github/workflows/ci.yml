@@ -101,7 +101,7 @@ jobs:
       - name: Upload verified release ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Aviv-Astra-v0.7.22-verified-release
+          name: Aviv-Astra-v0.7.23-verified-release
           path: |
             Aviv-Astra-v*.zip
             Aviv-Astra-v*.zip.sha256

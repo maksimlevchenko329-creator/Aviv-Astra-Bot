@@ -89,9 +89,7 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             """, (connection.id,connection.user.id,connection.user_chat_id,
                   int(connection.is_enabled),json.dumps(rights),now_iso()))
         if connection.is_enabled:
-            await context.bot.send_message(connection.user_chat_id, "🌌 <b>AVIV ASTRA ПОДКЛЮЧЁН</b>
-━━━━━━━━━━━━━━━━━━
-🗂 Секретарь активен и готов фиксировать доступные события Telegram Business.")
+            await context.bot.send_message(connection.user_chat_id, "🌌 <b>AVIV ASTRA ПОДКЛЮЧЁН</b>\n━━━━━━━━━━━━━━━━━━\n🗂 Секретарь активен и готов фиксировать доступные события Telegram Business.")
         return
 
     message = update.business_message or update.edited_business_message

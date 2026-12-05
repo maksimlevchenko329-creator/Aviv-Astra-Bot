@@ -11,7 +11,7 @@ from telegram import Update, ReplyKeyboardMarkup, KeyboardButton
 from telegram.ext import Application, CommandHandler, ContextTypes, TypeHandler, MessageHandler, filters
 
 APP_NAME = "Aviv Astra"
-APP_VERSION = "0.1.0"
+APP_VERSION = "0.2.0"
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 OWNER_USER_ID_RAW = os.getenv("OWNER_USER_ID", "").strip()
 OWNER_SETUP_CODE = os.getenv("OWNER_SETUP_CODE", "").strip()
@@ -332,21 +332,21 @@ async def handle_help(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
     if not update.effective_message:
         return
     await update.effective_message.reply_text(
-        "📚 Команды Aviv Astra\\n\\n"
-        "Общие:\\n"
-        "/start — запуск и приветствие\\n"
-        "/menu — открыть меню\\n"
-        "/help — список команд\\n"
-        "/id — показать ваш Telegram ID\\n"
-        "/ping — проверить отклик\\n"
-        "/about — информация о проекте\\n\\n"
-        "Logger:\\n"
-        "/logger — состояние Logger\\n"
-        "/connections — подключённые Business-сессии\\n\\n"
-        "Команды владельца:\\n"
-        "/status — состояние ядра и базы\\n"
-        "/stats — статистика архива\\n"
-        "/owners — список владельцев\\n"
+        "📚 Команды Aviv Astra\n\n"
+        "Общие:\n"
+        "/start — запуск и приветствие\n"
+        "/menu — открыть меню\n"
+        "/help — список команд\n"
+        "/id — показать ваш Telegram ID\n"
+        "/ping — проверить отклик\n"
+        "/about — информация о проекте\n\n"
+        "Logger:\n"
+        "/logger — состояние Logger\n"
+        "/connections — подключённые Business-сессии\n\n"
+        "Команды владельца:\n"
+        "/status — состояние ядра и базы\n"
+        "/stats — статистика архива\n"
+        "/owners — список владельцев\n"
         "/mipkipipkipwner code=... — одноразовая первичная регистрация владельца."
     )
 
@@ -397,8 +397,8 @@ async def handle_ping(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 async def handle_about(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.effective_message:
         await update.effective_message.reply_text(
-            f"🌌 {APP_NAME} v{APP_VERSION}\\n"
-            "Интеллектуальный ассистент для Telegram Business.\\n"
+            f"🌌 {APP_NAME} v{APP_VERSION}\n"
+            "Интеллектуальный ассистент для Telegram Business.\n"
             "Текущий модуль: Logger — архивирование доступных сообщений и их версий."
         )
 
@@ -411,11 +411,11 @@ async def handle_logger(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         deleted = conn.execute("SELECT COUNT(*) AS n FROM messages WHERE is_deleted=1").fetchone()["n"]
         versions = conn.execute("SELECT COUNT(*) AS n FROM message_versions").fetchone()["n"]
     await update.effective_message.reply_text(
-        "🗂 Logger\\n"
-        "Состояние: работает в режиме приёма доступных обновлений\\n"
-        f"Сообщений в архиве: {total}\\n"
-        f"Удалённых сообщений отмечено: {deleted}\\n"
-        f"Сохранено версий: {versions}\\n\\n"
+        "🗂 Logger\n"
+        "Состояние: работает в режиме приёма доступных обновлений\n"
+        f"Сообщений в архиве: {total}\n"
+        f"Удалённых сообщений отмечено: {deleted}\n"
+        f"Сохранено версий: {versions}\n\n"
         "Примечание: Telegram не предоставляет историю до подключения Business-бота."
     )
 
@@ -437,7 +437,7 @@ async def handle_connections(update: Update, context: ContextTypes.DEFAULT_TYPE)
     for row in rows:
         state = "🟢 активно" if row["is_enabled"] else "⚪ отключено"
         lines.append(f"• {row['connection_id'][:12]}… — {state}")
-    await update.effective_message.reply_text("\\n".join(lines))
+    await update.effective_message.reply_text("\n".join(lines))
 
 
 async def handle_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -451,11 +451,11 @@ async def handle_status(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         connections = conn.execute("SELECT COUNT(*) AS n FROM business_connections WHERE is_enabled=1").fetchone()["n"]
         owners = conn.execute("SELECT COUNT(*) AS n FROM owners").fetchone()["n"]
     await update.effective_message.reply_text(
-        f"🌌 {APP_NAME} v{APP_VERSION}\\n"
-        "Состояние: 🟢 запущен\\n"
-        f"Владельцев: {owners}\\n"
-        f"Активных Business-подключений: {connections}\\n"
-        f"Сообщений в базе: {messages}\\n"
+        f"🌌 {APP_NAME} v{APP_VERSION}\n"
+        "Состояние: 🟢 запущен\n"
+        f"Владельцев: {owners}\n"
+        f"Активных Business-подключений: {connections}\n"
+        f"Сообщений в базе: {messages}\n"
         f"База данных: {DB_PATH}"
     )
 
@@ -473,9 +473,9 @@ async def handle_stats(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         ).fetchone()
         versions = conn.execute("SELECT COUNT(*) AS n FROM message_versions").fetchone()["n"]
     await update.effective_message.reply_text(
-        "📈 Статистика Logger\\n"
-        f"Сообщений: {rows['messages']}\\n"
-        f"Всего сохранённых версий: {versions}\\n"
+        "📈 Статистика Logger\n"
+        f"Сообщений: {rows['messages']}\n"
+        f"Всего сохранённых версий: {versions}\n"
         f"Отмечено удалённых: {rows['deleted']}"
     )
 
@@ -488,7 +488,7 @@ async def handle_owners(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         return
     ids = get_owner_ids()
     await update.effective_message.reply_text(
-        "👑 Владельцы Aviv Astra:\\n" + "\\n".join(f"• `{uid}`" for uid in ids)
+        "👑 Владельцы Aviv Astra:\n" + "\n".join(f"• `{uid}`" for uid in ids)
     )
 
 
@@ -507,6 +507,7 @@ async def handle_owner_bootstrap(update: Update, context: ContextTypes.DEFAULT_T
         await message.reply_text("⛔ Неверный код.")
         return
     with open_db() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         used = conn.execute(
             "SELECT value FROM app_state WHERE key='owner_setup_used'"
         ).fetchone()
@@ -522,7 +523,7 @@ async def handle_owner_bootstrap(update: Update, context: ContextTypes.DEFAULT_T
             "ON CONFLICT(key) DO UPDATE SET value='1'"
         )
     await message.reply_text(
-        f"👑 Ваш ID `{user.id}` добавлен в список владельцев.\\n"
+        f"👑 Ваш ID `{user.id}` добавлен в список владельцев.\n"
         "Одноразовая регистрация закрыта."
     )
     logger.warning("Initial owner bootstrap completed for user_id=%s", user.id)

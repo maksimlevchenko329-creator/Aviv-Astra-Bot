@@ -497,6 +497,9 @@ async def handle_owner_bootstrap(update: Update, context: ContextTypes.DEFAULT_T
     user = update.effective_user
     if message is None or user is None:
         return
+    if message.chat.type != "private":
+        await message.reply_text("⛔ Первичную регистрацию можно выполнить только в личном чате с ботом.")
+        return
     if not OWNER_SETUP_CODE:
         await message.reply_text(
             "🔒 Первичная регистрация отключена: задайте OWNER_SETUP_CODE в переменных окружения FadeHost."

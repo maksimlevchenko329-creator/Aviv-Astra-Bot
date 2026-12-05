@@ -12,6 +12,7 @@ from functions.database import init_db
 from functions.registration import handle_registration_callback
 from functions.admin import handle_admin_callback
 from functions.router import COMMANDS, handle_message, unknown_command
+from functions.user import handle_menu_callback
 from functions.logger import handle_update as handle_business_update
 
 logging.basicConfig(
@@ -74,6 +75,7 @@ def main():
         app.add_handler(CommandHandler(name, handler))
     app.add_handler(MessageHandler(filters.COMMAND, unknown_command))
     app.add_handler(CallbackQueryHandler(handle_registration_callback, pattern=r"^reg:"))
+    app.add_handler(CallbackQueryHandler(handle_menu_callback, pattern=r"^menu:"))
     app.add_handler(CallbackQueryHandler(handle_admin_callback, pattern=r"^admin:"))
     app.add_handler(MessageHandler(filters.ALL, handle_message), group=1)
     from telegram import Update

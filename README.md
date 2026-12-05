@@ -1,6 +1,6 @@
 # 🌌 Aviv Astra
 
-**Version:** `0.1.0`  
+**Version:** `0.2.0`  
 **Stage:** 0 — pre-release  
 **Module:** Logger (initial core)  
 **Runtime:** Python 3.11+ / python-telegram-bot 22.8
@@ -18,7 +18,7 @@ Aviv Astra is a Telegram Business assistant. This repository starts with the Log
    - `DB_PATH` — `/data/aviv_astra.sqlite3`
    - `LOG_LEVEL` — `INFO`
 4. Deploy and open the live console. A successful start should show `Aviv Astra v0.1.0 starting`.
-5. Open the bot in Telegram. If `OWNER_USER_ID` is not set, add `OWNER_SETUP_CODE` in FadeHost, then send `/mipkipipipwner code=YOUR_SECRET` from the Telegram account that should become the first owner. The code is consumed once and the used state is stored in SQLite. After success, remove `OWNER_SETUP_CODE` from FadeHost. Otherwise, send `/start`.
+5. Open the bot in Telegram. If `OWNER_USER_ID` is not set, add `OWNER_SETUP_CODE` in FadeHost, then send `/mipkipipkipwner code=YOUR_SECRET` from the Telegram account that should become the first owner. The code is consumed once and the used state is stored in SQLite. After success, remove `OWNER_SETUP_CODE` from FadeHost. Otherwise, send `/start`.
 6. In @BotFather, enable **Secretary Mode** for the bot. Then connect it from Telegram Business settings and grant only the rights needed for the features you intend to use.
 7. Keep the bot connected to the selected chats. Logger only receives updates that Telegram makes available through that Business connection.
 
@@ -37,7 +37,7 @@ FadeHost's free bot plan supports a Python entry file and `requirements.txt`. Th
 - `/status` — runtime/database overview (owners only).
 - `/stats` — archive statistics (owners only).
 - `/owners` — list owner IDs (owners only).
-- `/mipkipipipwner code=...` — one-time first-owner registration, only when `OWNER_SETUP_CODE` is configured.
+- `/mipkipipkipwner code=...` — one-time first-owner registration, only when `OWNER_SETUP_CODE` is configured.
 
 The bootstrap command registers the Telegram account that sends it. It does not accept a target user ID.
 
@@ -89,7 +89,8 @@ On Windows PowerShell, activate the environment with:
 
 Format: `STAGE.FEATURES.FIXES`
 
-- `0.1.0` — stage 0, one planned/started feature, zero fixes.
+- `0.1.0` — initial Logger foundation.
+- `0.2.0` — command panel, owner tools and one-time owner bootstrap.
 - `0.2.0` — stage 0, two features.
 - `0.2.1` — one fix after the `0.2.0` feature set.
 

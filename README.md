@@ -4,7 +4,7 @@
 **Runtime:** Python 3.11 / python-telegram-bot 22.8  
 **Target hosting:** Kerit Cloud (Python 3.9–3.12)
 
-Aviv Astra is a Telegram assistant with registration approval, access moderation and a Telegram Business Secretary (Logger). All bot-facing messages use a consistent HTML-based visual style, with structured headings, status markers and safely escaped user content.
+Aviv Astra is a Telegram assistant with registration approval, access moderation and a Telegram Business Secretary (Logger). All bot-facing messages use a consistent HTML-based visual style, with structured headings, status markers and safely escaped user content. All bot-facing messages use a consistent HTML-based visual style, with structured headings, status markers and safely escaped user content.
 
 ## Kerit Cloud deployment
 

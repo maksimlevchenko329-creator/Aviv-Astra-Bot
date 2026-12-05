@@ -132,6 +132,13 @@ async def handle_registration_callback(update: Update, context: ContextTypes.DEF
     status = status_for(user)
     if status in {"blacklisted", "pupi"}:
         await query.edit_message_text("⛔ Регистрация сейчас недоступна.")
+        if status == "pupi":
+            log_moderation(user.id, "pupi_registration_attempt", "stale registration callback")
+            for owner_id in OWNER_USER_IDS:
+                await context.bot.send_message(
+                    owner_id,
+                    f"⚠️ Попытка регистрации пользователя из пупи-списка.\\nTelegram ID: {user.id}\\nUsername: @{user.username or 'не указан'}"
+                )
         return True
     row = get_user(user.id)
     action = query.data.split(":")[1]

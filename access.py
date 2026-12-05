@@ -41,8 +41,11 @@ async def gate(update: Update, context: ContextTypes.DEFAULT_TYPE, *, reply: boo
     if status == "pupi":
         return False
     if reply and message is not None:
-        await message.reply_text(
-            "🔐 Для использования Aviv Astra необходимо пройти регистрацию.\n"
-            "Нажмите /register, чтобы начать."
-        )
+        if status == "pending":
+            text = "⏳ Ваша заявка уже отправлена и ожидает рассмотрения."
+        elif status == "rejected":
+            text = "❌ Ваша заявка была отклонена. Если хотите подать её повторно, используйте /register."
+        else:
+            text = "🔐 Для использования Aviv Astra необходимо пройти регистрацию.\\nНажмите /register, чтобы начать."
+        await message.reply_text(text)
     return False

@@ -21,6 +21,17 @@ def status_for(user) -> str:
     return row["status"] if row else "unregistered"
 
 
+def can_use_secretary(user_id: int | None) -> bool:
+    """Only the owner and explicitly approved users may connect Chat Automation."""
+    if is_owner(user_id):
+        return True
+    if user_id is None:
+        return False
+    expire_pupi(user_id)
+    row = get_user(user_id)
+    return bool(row and row["status"] == "approved")
+
+
 async def gate(update: Update, context: ContextTypes.DEFAULT_TYPE, *, reply: bool = True) -> bool:
     user = update.effective_user
     message = update.effective_message

@@ -1,4 +1,5 @@
 import json
+import html
 import logging
 import urllib.request
 import urllib.error
@@ -211,40 +212,58 @@ def update_profile(payload: ProfileUpdate, session: dict = Depends(require_owner
         raise HTTPException(status_code=404, detail="Активное подключение Секретаря не найдено.")
     rights = json.loads(row["rights_json"] or "{}")
     changed = []
+    diffs = []
+    current_chat = _business_call("getChat", {"chat_id": row["owner_chat_id"]})
     if payload.first_name is not None or payload.last_name is not None:
         if not rights.get("can_edit_name"):
             raise HTTPException(status_code=403, detail="Нет права на изменение имени.")
-        current_chat = _business_call("getChat", {"chat_id": row["owner_chat_id"]})
         first_name = (payload.first_name if payload.first_name is not None else current_chat.get("first_name", "")).strip()
         last_name = (payload.last_name if payload.last_name is not None else current_chat.get("last_name", "")).strip()
         if not first_name:
             raise HTTPException(status_code=422, detail="Имя не может быть пустым.")
-        _business_call("setBusinessAccountName", {
-            "business_connection_id": payload.connection_id, "first_name": first_name, "last_name": last_name,
-        })
-        changed.append("имя")
+        old_name = " ".join(x for x in [current_chat.get("first_name", ""), current_chat.get("last_name", "")] if x).strip() or "не указано"
+        new_name = " ".join(x for x in [first_name, last_name] if x).strip() or "не указано"
+        if old_name != new_name:
+            _business_call("setBusinessAccountName", {
+                "business_connection_id": payload.connection_id, "first_name": first_name, "last_name": last_name,
+            })
+            changed.append("имя")
+            diffs.append(("Имя", old_name, new_name))
     if payload.username is not None:
         if not rights.get("can_edit_username"):
             raise HTTPException(status_code=403, detail="Секретарю не выдано право менять username.")
-        _business_call("setBusinessAccountUsername", {
-            "business_connection_id": payload.connection_id,
-            "username": payload.username.strip().removeprefix("@"),
-        })
-        changed.append("username")
+        old_username = current_chat.get("username") or "не указан"
+        new_username = payload.username.strip().removeprefix("@")
+        if old_username.removeprefix("@") != new_username:
+            _business_call("setBusinessAccountUsername", {
+                "business_connection_id": payload.connection_id, "username": new_username,
+            })
+            changed.append("username")
+            diffs.append(("Username", "@" + old_username.removeprefix("@") if old_username != "не указан" else old_username,
+                          "@" + new_username if new_username else "не указан"))
     if payload.bio is not None:
         if not rights.get("can_edit_bio"):
             raise HTTPException(status_code=403, detail="Секретарю не выдано право менять описание.")
-        _business_call("setBusinessAccountBio", {
-            "business_connection_id": payload.connection_id, "bio": payload.bio,
-        })
-        changed.append("описание")
+        old_bio = current_chat.get("bio", "") or "не указано"
+        new_bio = payload.bio or "не указано"
+        if old_bio != new_bio:
+            _business_call("setBusinessAccountBio", {
+                "business_connection_id": payload.connection_id, "bio": payload.bio,
+            })
+            changed.append("описание")
+            diffs.append(("Описание", old_bio, new_bio))
     if not changed:
         raise HTTPException(status_code=422, detail="Нет полей для изменения.")
-    notify_owners(
-        "📱 <b>ИЗМЕНЕНИЕ TELEGRAM-ПРОФИЛЯ ИЗ ПРИЛОЖЕНИЯ</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"Изменено: <b>{', '.join(changed)}</b>\nПодключение владельца: <code>{row['owner_user_id']}</code>"
-    )
-    return {"ok": True, "changed": changed}
+    if changed:
+        details = "\\n".join(
+            f"<b>{html.escape(label)}:</b>\\nБыло: <blockquote>{html.escape(old[:700])}</blockquote>\\nСтало: <blockquote>{html.escape(new[:700])}</blockquote>"
+            for label, old, new in diffs
+        )
+        notify_owners(
+            "📱 <b>ИЗМЕНЕНИЕ TELEGRAM-ПРОФИЛЯ ИЗ ПРИЛОЖЕНИЯ</b>\\n━━━━━━━━━━━━━━━━━━\\n"
+            f"Изменил: <b>Владелец через Aviv Astra</b>\\nПодключение владельца: <code>{row['owner_user_id']}</code>\\n\\n{details}"
+        )
+    return {"ok": True, "changed": changed, "changes": [{"field": x[0], "before": x[1], "after": x[2]} for x in diffs]}
 
 
 @router.patch("/connections/{connection_id}")

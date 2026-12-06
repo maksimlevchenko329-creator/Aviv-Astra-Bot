@@ -44,6 +44,7 @@ def _back_keyboard(owner: bool):
 
 def _settings_keyboard():
     return InlineKeyboardMarkup([
+        [InlineKeyboardButton("⚙️ Открыть настройки Telegram", url="tg://settings/edit")],
         [_button("⬅️ Главное меню", "home", "primary")],
     ])
 

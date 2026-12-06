@@ -23,7 +23,7 @@ _RELEASE_BASE = (
 _ASSETS = {
     "x86_64": (
         "cloudflared-linux-amd64",
-        "e1bc0cf084fd9e590554fe769a86b1db46701c3f847a43d902f7b974a4e16298",
+        "51f7c68b57ed7269164075d7e789efce5b59355982f06392deeb037d982a51fd",
     ),
     "amd64": (
         "cloudflared-linux-amd64",
@@ -31,7 +31,7 @@ _ASSETS = {
     ),
     "aarch64": (
         "cloudflared-linux-arm64",
-        "72e0d05a67e09da87cf495e409a28c3cc5994dd23fc66a982eebea6a55923b7d",
+        "abe54a006acf9faf2d19ee9d953cb0d0804e92f59c5382a162e57b84d086f56f",
     ),
     "arm64": (
         "cloudflared-linux-arm64",

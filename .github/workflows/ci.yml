@@ -94,7 +94,8 @@ jobs:
           digest = hashlib.sha256(Path(output).read_bytes()).hexdigest()
           Path(f"{output}.sha256").write_text(f"{digest}  {output}\\n")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              out.write(f"zip_name={output}\\n")\n              out.write(f"artifact_name=Aviv-Astra-v{APP_VERSION}-verified-release\\n")
+              out.write(f"zip_name={output}\n")
+              out.write(f"artifact_name=Aviv-Astra-v{APP_VERSION}-verified-release\n")
           print(f"SHA256: {digest}")
           PY
 

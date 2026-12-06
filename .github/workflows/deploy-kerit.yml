@@ -1,0 +1,45 @@
+name: Deploy to Kerit
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Upload bot to Kerit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare deployment files
+        run: |
+          mkdir -p deploy
+          rsync -av ./ ./deploy/ \
+            --exclude='.git/' \
+            --exclude='.github/' \
+            --exclude='.env' \
+            --exclude='data/' \
+            --exclude='__pycache__/' \
+            --exclude='*.pyc' \
+            --exclude='.venv/' \
+            --exclude='venv/' \
+            --exclude='.pytest_cache/' \
+            --exclude='deploy/'
+
+      - name: Upload files to Kerit
+        uses: wlixcc/SFTP-Deploy-Action@v1.2.6
+        with:
+          username: ${{ secrets.KERIT_SFTP_USERNAME }}
+          server: ${{ secrets.KERIT_SFTP_HOST }}
+          port: ${{ secrets.KERIT_SFTP_PORT }}
+          password: ${{ secrets.KERIT_SFTP_PASSWORD }}
+          local_path: './deploy/*'
+          remote_path: '/'
+          sftp_only: true
+          delete_remote_files: false

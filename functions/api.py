@@ -177,7 +177,6 @@ def events(
                 JOIN business_connections AS bc
                   ON bc.connection_id = v.connection_id
                 WHERE v.version_number = 1
-                  AND m.sender_id != bc.owner_user_id
 
                 UNION ALL
 
@@ -207,7 +206,6 @@ def events(
                 JOIN business_connections AS bc
                   ON bc.connection_id = v.connection_id
                 WHERE v.version_number > 1
-                  AND m.sender_id != bc.owner_user_id
 
                 UNION ALL
 
@@ -228,7 +226,6 @@ def events(
                 JOIN business_connections AS bc
                   ON bc.connection_id = m.connection_id
                 WHERE m.is_deleted = 1
-                  AND m.sender_id != bc.owner_user_id
             )
             SELECT e.event_kind, e.connection_id, e.chat_id, e.message_id,
                    e.sender_id, e.sender_username, e.sender_name, e.message_text,

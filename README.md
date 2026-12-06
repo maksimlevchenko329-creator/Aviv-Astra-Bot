@@ -1,116 +1,106 @@
 # 🌌 Aviv Astra
 
-**Version:** 2.11.37  
-**Release:** 2.0 generation - second major release  
+**Project version:** 2.12.49  
 **Runtime:** Python 3.12 / python-telegram-bot 22.8  
-**Target hosting:** Kerit Cloud (Python 3.9–3.12)
+**Hosting target:** Kerit Cloud
 
-Aviv Astra is a Telegram assistant with registration approval, access moderation and a Telegram Chat Automation Secretary (Logger). The project also includes a companion Android app connected through an authenticated management API.
+Aviv Astra is a Telegram assistant with registration approval, access moderation, a Chat Automation Secretary, an authenticated management API, and a companion Android application. The bot and Android app always use one shared project version.
 
-## Kerit Cloud deployment
+## Deployment
 
-1. Select the Python 3.12 runtime.
-2. Connect this repository through Git deployment, or upload the verified release ZIP contents.
+1. Use Python 3.12.
+2. Upload the contents of the verified bot ZIP or deploy the repository.
 3. Set the start command to `python -u main.py`.
-4. Add environment variables in the panel:
-   - `BOT_TOKEN` — token from @BotFather.
-   - `OWNER_USER_IDS` — comma-separated owner Telegram IDs (default owner: `8079498739`).
-   - `DB_PATH` — optional database file path. Default: `data/aviv_astra.sqlite3`.
-   - `LOG_LEVEL` — optional, default `INFO`.
-   - `API_ENABLED` — enable management API; default `1`.
-   - `API_HOST` — API bind address; default `0.0.0.0`.
-   - `API_PORT` — API port; default `8000`. The hosting platform's `PORT` takes precedence.
-   - `CLOUDFLARE_TUNNEL_ENABLED` — enable the HTTPS Quick Tunnel; default `1`.
-5. Keep the project directory and SQLite database on persistent storage.
-6. Deploy and inspect the console. The bot uses Telegram long polling; no Telegram webhook is needed.
+4. Configure these environment variables in the hosting panel:
+   - `BOT_TOKEN` - token from @BotFather.
+   - `OWNER_USER_IDS` - comma-separated Telegram IDs of owners.
+   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `2.12.49`.
+   - `DB_PATH` - optional SQLite path; default `data/aviv_astra.sqlite3`.
+   - `LOG_LEVEL` - optional logging level; default `INFO`.
+   - `API_ENABLED` - enable the management API; default `1`.
+   - `API_HOST` - API bind address; default `0.0.0.0`.
+   - `API_PORT` - API port; default `8000`; hosting `PORT` takes precedence.
+   - `CLOUDFLARE_TUNNEL_ENABLED` - enable the HTTPS Quick Tunnel; default `1`.
+5. Keep the application directory and SQLite database on persistent storage.
+6. Start the bot and check its startup notification and hosting logs.
 
-### Companion app HTTPS connection
+Do not overwrite the live `.env` or database when replacing application files. The bot uses Telegram long polling; a Telegram webhook is not required.
 
-When the bot starts, it starts the management API and (unless disabled) launches a Cloudflare Quick Tunnel to the local API port. The Cloudflare connector is downloaded from a version-pinned official release and verified with SHA-256 before execution. The bot sends the current HTTPS `trycloudflare.com` address to the owner in its startup notification.
+## Android app connection
 
-Paste that address into the Aviv Astra Android app's HTTPS API field, then send `/linkapp` to the bot and enter the one-time code. Pairing codes expire after five minutes and are single-use. App sessions are stored hashed in the bot database; the Android app stores its session token using Android Keystore.
+At startup, the bot launches the management API and, when enabled, a Cloudflare Quick Tunnel. The verified tunnel URL is sent to the owner. Paste the current HTTPS address into the app, send `/linkapp` to the bot, and enter the one-time code.
 
-Quick Tunnels are intended for testing and development, have no uptime guarantee, and their hostname changes when a new tunnel is created. If the bot restarts, use the new HTTPS address in the app. The public URL is not itself an authorization secret: API data endpoints require a valid bearer session.
+Pairing codes are single-use and expire after five minutes. App session tokens are stored hashed in the bot database; the Android app protects its session token with Android Keystore. API data endpoints require a valid bearer session.
 
-The API exposes:
-- `GET /v1/health` — public health check.
-- `POST /v1/auth/exchange` — exchange a one-time pairing code for an app session.
-- `GET /v1/auth/me` — current app session.
-- `POST /v1/auth/revoke` — revoke the current app session.
-- `GET /v1/overview` — management summary.
-- `GET /v1/events` — event journal.
-- `GET /v1/users` — owner-only user list.
+Cloudflare Quick Tunnels are intended for testing and development. They have no uptime guarantee, and their hostname changes when a new tunnel is created. After a bot restart, update the API URL in the app if it changed.
 
-Do not put the Telegram bot token in the Android app. Never expose the API over plain HTTP to the public internet.
+## API endpoints
 
-## Registration
+- `GET /v1/health` - public health check.
+- `POST /v1/auth/exchange` - exchange a one-time pairing code.
+- `GET /v1/auth/me` - inspect the current app session.
+- `POST /v1/auth/revoke` - revoke the current app session.
+- `GET /v1/overview` - management summary.
+- `GET /v1/events` - message, edit, and deletion journal.
+- `GET /v1/conversations` and `GET /v1/conversations/{connection_id}/{chat_id}` - archived conversations.
+- `GET /v1/media/{connection_id}/{chat_id}/{message_id}` - authenticated photo/sticker media endpoint.
+- `GET /v1/users`, `GET/POST /v1/moderation`, and `GET/PATCH /v1/connections` - owner management.
+- `GET/PATCH /v1/profile` and profile-photo endpoints - Telegram profile management.
 
-A user must complete a four-field application:
-- Name
-- Age
-- Gender
-- Telegram username
+Never put the Telegram bot token in the Android app or expose the API over public plain HTTP.
 
-Telegram ID is collected automatically. The user reviews the form and confirms submission. Owners receive an approval card with Approve/Reject buttons. Pending users cannot use protected bot features.
+## Registration and access
 
-## Access statuses
+Registration collects name, age, gender, and Telegram username; Telegram ID is obtained automatically. Owners approve or reject submitted applications.
 
-- `owner` — full owner access.
-- `approved` — approved user.
-- `unregistered` — can begin registration.
-- `pending` — application awaiting review.
-- `rejected` — application rejected.
-- `pupi` — temporary access restriction; expires automatically.
-- `blacklisted` — indefinite restriction, manually removed by an owner.
+Access states:
+- `owner` - owner access.
+- `approved` - approved user.
+- `unregistered` - may begin registration.
+- `pending` - application awaiting review.
+- `rejected` - application rejected.
+- `pupi` - temporary restriction that expires automatically.
+- `blacklisted` - indefinite restriction removed manually by an owner.
 
-Blacklisted users receive a denial message at most once every five seconds. Pupi-listed users are not notified on ordinary messages; when they attempt registration, the bot denies it and logs/notifies the owner.
+Blacklisted users receive a denial message at most once every five seconds. Pupi-listed users are not notified on ordinary messages; registration attempts are denied and logged for the owner.
 
-## Owner commands
+## Commands
 
-- `/pending` — pending applications.
-- `/users` — user status counts.
-- `/restrict blacklist USER_ID [reason]` — add to indefinite blacklist.
-- `/restrict pupi USER_ID DAYS [reason]` — temporary restriction.
-- `/unrestrict USER_ID` — remove restriction and return user to unregistered state.
-- `/blacklist` — list blacklist.
-- `/pupi` — list temporary restrictions.
-- `/connections` — connected accounts using Chat Automation.
-- `/logger` or `/stats` — Secretary archive counters.
+Owner commands:
+- `/pending`, `/users`
+- `/restrict blacklist USER_ID [reason]`
+- `/restrict pupi USER_ID DAYS [reason]`
+- `/unrestrict USER_ID`
+- `/blacklist`, `/pupi`, `/connections`
+- `/logger`, `/stats`
 
-## User commands
+User commands:
+- `/start`, `/menu`, `/profile`, `/help`, `/register`, `/status`, `/ping`, `/about`, `/secretary`, `/id`.
 
-- `/start`, `/menu` — main menu with inline colored buttons; navigation edits the same menu message.
-- `/profile` — profile and current Telegram avatar.
-- `/help` — command reference.
-- `/register` — start registration.
-- `/status` — access status.
-- `/ping` — response check.
-- `/about` — project information.
-- `/secretary` — Secretary overview.
-- `/id` — Telegram ID.
-
-Commands beginning with `!` are also parsed when typed manually (for example `!help`). Telegram's command menu itself supports slash commands, not custom exclamation commands. Unknown slash/exclamation commands return a help hint for authorized users.
+Manually typed commands prefixed with `!` are also parsed. Telegram's command menu itself supports slash commands only.
 
 ## Chat Automation Secretary
 
-Users connect the bot through Telegram's built-in Chat Automation screen: Settings → Account → Chat Automation. A Telegram Premium subscription or paid Telegram Business plan is not required for connected bots. Before users can connect it, the bot owner must enable Secretary Mode for the bot in @BotFather. The bot processes only the connected-account updates Telegram delivers for the selected chats and granted rights. It stores messages, edited versions and deletion markers in SQLite. Telegram deletion updates do not identify who deleted a message. The current module stores message text and metadata; it does not download permanent copies of media files.
+Connect the bot using Telegram Settings → Account → Chat Automation. The bot owner must enable Secretary Mode in @BotFather. The Secretary processes only the connected-account updates Telegram delivers for selected chats and granted rights.
+
+The archive stores message text and metadata, edited versions, and deletion markers in SQLite. Telegram deletion updates do not identify who deleted a message. The bot does not keep permanent copies of Telegram media files; the app can retrieve supported media through the authenticated API while Telegram still makes the file available.
 
 ## Project structure
 
-- `main.py` — application assembly, startup notifications, error handling and polling.
-- `config.py` — root configuration and `.env` loading.
-- `functions/` — application feature and service modules:
-  - `database.py` — SQLite schema and persistence.
-  - `access.py` — access checks and moderation notices.
-  - `registration.py` — registration flow and owner application cards.
-  - `admin.py` — owner moderation panels and callbacks.
-  - `user.py` — user-facing menus, profile and help.
-  - `router.py` — command routing and message handling.
-  - `logger.py` — Chat Automation Secretary notifications and archive.
-  - `api.py` — authenticated management API for the Android app.
-  - `app_auth.py` — one-time pairing codes and app sessions.
-  - `tunnel.py` — verified Cloudflare Quick Tunnel startup.
+- `main.py` - application assembly, startup notifications, error handling, and polling.
+- `config.py` - configuration and `.env` loading.
+- `functions/database.py` - SQLite schema and persistence.
+- `functions/access.py` - access checks and moderation notices.
+- `functions/registration.py` - registration flow.
+- `functions/admin.py` - owner moderation panels and callbacks.
+- `functions/user.py` - user-facing menus, profile, and help.
+- `functions/router.py` - command routing and message handling.
+- `functions/logger.py` - Secretary notifications and archive.
+- `functions/api.py` - authenticated app API.
+- `functions/app_auth.py` - pairing codes and app sessions.
+- `functions/app_management.py` - app management routes and owner notifications.
+- `functions/tunnel.py` - verified Cloudflare Quick Tunnel startup.
 
-## Security notes
+## Security and data
 
-Never commit bot tokens or live `.env` files. Keep the repository private if it contains operational details. Registration data is personal information: restrict database access, use it only for access administration, and delete records that are no longer needed.
+Never commit live `.env` files, bot tokens, or signing secrets. Restrict access to the SQLite database: it contains Telegram identifiers, registration details, and archived message content. Define and follow a retention period appropriate for the data you choose to archive.

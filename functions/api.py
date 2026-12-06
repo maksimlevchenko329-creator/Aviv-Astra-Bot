@@ -260,7 +260,8 @@ def events(
                 "version": row["version_number"],
                 "created_at": row["created_at"],
                 "original_text": row["original_text"],
-                "chat_username": row["chat_username"],\n                "media_type": row["media_type"],
+                "chat_username": row["chat_username"],
+                "media_type": row["media_type"],
             }
             for row in rows
         ],

@@ -20,11 +20,11 @@ jobs:
         run: python -m compileall -q .
       - name: Package bot
         run: |
-          zip -r Aviv-Astra-Bot-v2.11.36.zip . \
+          zip -r Aviv-Astra-Bot-v2.11.37.zip . \
             -x ".git/*" ".github/*" "data/*" ".env" "*/__pycache__/*" "*.pyc"
       - uses: actions/upload-artifact@v4
         with:
-          name: Aviv-Astra-Bot-v2.11.36
-          path: Aviv-Astra-Bot-v2.11.36.zip
+          name: Aviv-Astra-Bot-v2.11.37
+          path: Aviv-Astra-Bot-v2.11.37.zip
           if-no-files-found: error
           retention-days: 14

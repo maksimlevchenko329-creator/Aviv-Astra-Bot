@@ -15,7 +15,7 @@ from pathlib import Path
 
 logger = logging.getLogger("Aviv Astra.Tunnel")
 
-CLOUDFLARED_VERSION = "2026.11.0"
+CLOUDFLARED_VERSION = "2026.12.0"
 _RELEASE_BASE = (
     "https://github.com/cloudflare/cloudflared/releases/download/"
     f"{CLOUDFLARED_VERSION}"
@@ -23,19 +23,19 @@ _RELEASE_BASE = (
 _ASSETS = {
     "x86_64": (
         "cloudflared-linux-amd64",
-        "51f7c68b57ed7269164075d7e789efce5b59355982f06392deeb037d982a51fd",
+        "55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef",
     ),
     "amd64": (
         "cloudflared-linux-amd64",
-        "e1bc0cf084fd9e590554fe769a86b1db46701c3f847a43d902f7b974a4e16298",
+        "55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef",
     ),
     "aarch64": (
         "cloudflared-linux-arm64",
-        "abe54a006acf9faf2d19ee9d953cb0d0804e92f59c5382a162e57b84d086f56f",
+        "113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b59c424bf2d373",
     ),
     "arm64": (
         "cloudflared-linux-arm64",
-        "72e0d05a67e09da87cf495e409a28c3cc5994dd23fc66a982eebea6a55923b7d",
+        "113022beb797eb4bb1fa4a32f451aac7ea013dbfad1a55ee22b59c424bf2d373",
     ),
 }
 _URL_PATTERN = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com", re.IGNORECASE)

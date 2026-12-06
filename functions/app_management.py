@@ -1,0 +1,202 @@
+import json
+import logging
+import urllib.request
+import urllib.error
+from datetime import datetime, timedelta, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
+
+from config import BOT_TOKEN, OWNER_USER_IDS
+from functions.api import require_owner
+from functions.database import db, ensure_user, update_user, log_moderation, now_iso
+
+logger = logging.getLogger("Aviv Astra.AppManagement")
+router = APIRouter(prefix="/v1")
+
+
+def notify_owners(text: str) -> None:
+    if not BOT_TOKEN:
+        logger.warning("Cannot notify owners: BOT_TOKEN is not configured.")
+        return
+    for owner_id in OWNER_USER_IDS:
+        payload = json.dumps({"chat_id": owner_id, "text": text, "parse_mode": "HTML"}).encode("utf-8")
+        request = urllib.request.Request(
+            f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+            data=payload, headers={"Content-Type": "application/json"}, method="POST",
+        )
+        try:
+            with urllib.request.urlopen(request, timeout=8) as response:
+                result = json.loads(response.read().decode("utf-8"))
+                if not result.get("ok"):
+                    logger.warning("Telegram notification rejected: %s", result)
+        except Exception:
+            logger.exception("Could not notify owner about app action.")
+
+
+def _business_call(method: str, payload: dict) -> None:
+    if not BOT_TOKEN:
+        raise HTTPException(status_code=503, detail="Bot token is not configured.")
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{BOT_TOKEN}/{method}",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"}, method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        try:
+            result = json.loads(error.read().decode("utf-8"))
+        except Exception:
+            raise HTTPException(status_code=502, detail="Telegram API request failed.") from error
+    except Exception as error:
+        raise HTTPException(status_code=502, detail=f"Telegram API unavailable: {error}") from error
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("description", "Telegram rejected the request."))
+
+
+class ModerationEntry(BaseModel):
+    telegram_id: int = Field(gt=0)
+    username: str = Field(min_length=5, max_length=33)
+    status: str = Field(pattern="^(blacklisted|pupi|approved|unregistered)$")
+    reason: str = Field(default="", max_length=500)
+    days: int | None = Field(default=None, ge=1, le=3650)
+
+
+class BusinessProfileUpdate(BaseModel):
+    connection_id: str = Field(min_length=1, max_length=256)
+    first_name: str | None = Field(default=None, max_length=64)
+    last_name: str | None = Field(default=None, max_length=64)
+    username: str | None = Field(default=None, max_length=32)
+    bio: str | None = Field(default=None, max_length=140)
+
+
+@router.get("/moderation")
+def moderation_list(
+    session: dict = Depends(require_owner),
+    status: str | None = Query(default=None, pattern="^(blacklisted|pupi|approved|unregistered|pending|rejected)$"),
+    limit: int = Query(default=100, ge=1, le=200),
+):
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT user_id, telegram_username, first_name, form_name, status, status_until, "
+            "restriction_reason, updated_at FROM users WHERE (? IS NULL OR status=?) "
+            "ORDER BY updated_at DESC LIMIT ?", (status, status, limit),
+        ).fetchall()
+    return {"items": [dict(row) for row in rows]}
+
+
+@router.post("/moderation")
+def moderation_add(payload: ModerationEntry, session: dict = Depends(require_owner)):
+    username = payload.username.strip().removeprefix("@")
+    if not username.replace("_", "a").isalnum() or len(username) < 5:
+        raise HTTPException(status_code=422, detail="Укажи корректный Telegram username.")
+    if payload.status == "pupi" and payload.days is None:
+        raise HTTPException(status_code=422, detail="Для ПС необходимо указать срок в днях.")
+    if payload.status != "pupi" and payload.days is not None:
+        raise HTTPException(status_code=422, detail="Срок в днях используется только для ПС.")
+    ensure_user(payload.telegram_id, username, username)
+    until = (datetime.now(timezone.utc) + timedelta(days=payload.days)).isoformat() if payload.status == "pupi" else None
+    update_user(
+        payload.telegram_id, status=payload.status, submitted_username=username,
+        status_until=until, restriction_reason=payload.reason.strip() or None,
+        registration_step=None,
+    )
+    log_moderation(payload.telegram_id, f"app_{payload.status}", payload.reason.strip())
+    notify_owners(
+        "📱 <b>ДЕЙСТВИЕ В AVIV ASTRA APP</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"Операция: <b>{payload.status}</b>\nПользователь: @{username}\n"
+        f"Telegram ID: <code>{payload.telegram_id}</code>\nПричина: {payload.reason.strip() or 'не указана'}"
+    )
+    return {"ok": True, "telegram_id": payload.telegram_id, "username": username, "status": payload.status, "status_until": until}
+
+
+@router.delete("/moderation/{telegram_id}")
+def moderation_remove(telegram_id: int, session: dict = Depends(require_owner)):
+    with db() as conn:
+        row = conn.execute("SELECT user_id, telegram_username FROM users WHERE user_id=?", (telegram_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Пользователь не найден.")
+    update_user(telegram_id, status="unregistered", status_until=None, restriction_reason=None, registration_step=None)
+    log_moderation(telegram_id, "app_restriction_removed")
+    notify_owners(
+        "📱 <b>ДЕЙСТВИЕ В AVIV ASTRA APP</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"Ограничение снято с пользователя <code>{telegram_id}</code>."
+    )
+    return {"ok": True}
+
+
+@router.get("/connections")
+def business_connections(session: dict = Depends(require_owner)):
+    with db() as conn:
+        rows = conn.execute(
+            "SELECT connection_id, owner_user_id, owner_chat_id, is_enabled, rights_json, updated_at "
+            "FROM business_connections ORDER BY updated_at DESC"
+        ).fetchall()
+    return {"items": [{
+        "connection_id": row["connection_id"], "owner_user_id": row["owner_user_id"],
+        "owner_chat_id": row["owner_chat_id"], "is_enabled": bool(row["is_enabled"]),
+        "rights": json.loads(row["rights_json"] or "{}"), "updated_at": row["updated_at"],
+    } for row in rows]}
+
+
+@router.patch("/business/profile")
+def update_business_profile(payload: BusinessProfileUpdate, session: dict = Depends(require_owner)):
+    with db() as conn:
+        row = conn.execute(
+            "SELECT connection_id, is_enabled, rights_json, owner_user_id FROM business_connections WHERE connection_id=?",
+            (payload.connection_id,),
+        ).fetchone()
+    if not row or not row["is_enabled"]:
+        raise HTTPException(status_code=404, detail="Активное подключение Секретаря не найдено.")
+    rights = json.loads(row["rights_json"] or "{}")
+    changed = []
+    if payload.first_name is not None:
+        if not payload.first_name.strip() or not rights.get("can_edit_name"):
+            raise HTTPException(status_code=403, detail="Нет права на изменение имени или имя пустое.")
+        _business_call("setBusinessAccountName", {
+            "business_connection_id": payload.connection_id, "first_name": payload.first_name.strip(),
+            "last_name": (payload.last_name or "").strip(),
+        })
+        changed.append("имя")
+    elif payload.last_name is not None:
+        raise HTTPException(status_code=422, detail="Для фамилии необходимо передать имя.")
+    if payload.username is not None:
+        if not rights.get("can_edit_username"):
+            raise HTTPException(status_code=403, detail="Секретарю не выдано право менять username.")
+        _business_call("setBusinessAccountUsername", {
+            "business_connection_id": payload.connection_id,
+            "username": payload.username.strip().removeprefix("@"),
+        })
+        changed.append("username")
+    if payload.bio is not None:
+        if not rights.get("can_edit_bio"):
+            raise HTTPException(status_code=403, detail="Секретарю не выдано право менять описание.")
+        _business_call("setBusinessAccountBio", {
+            "business_connection_id": payload.connection_id, "bio": payload.bio,
+        })
+        changed.append("описание")
+    if not changed:
+        raise HTTPException(status_code=422, detail="Нет полей для изменения.")
+    notify_owners(
+        "📱 <b>ИЗМЕНЕНИЕ TELEGRAM-ПРОФИЛЯ ИЗ ПРИЛОЖЕНИЯ</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"Изменено: <b>{', '.join(changed)}</b>\nПодключение владельца: <code>{row['owner_user_id']}</code>"
+    )
+    return {"ok": True, "changed": changed}
+
+
+@router.patch("/connections/{connection_id}")
+def set_connection_enabled(connection_id: str, enabled: bool = Query(...), session: dict = Depends(require_owner)):
+    with db() as conn:
+        updated = conn.execute(
+            "UPDATE business_connections SET is_enabled=?, updated_at=? WHERE connection_id=?",
+            (int(enabled), now_iso(), connection_id),
+        )
+    if updated.rowcount != 1:
+        raise HTTPException(status_code=404, detail="Подключение не найдено.")
+    notify_owners(
+        "📱 <b>НАСТРОЙКА СЕКРЕТАРЯ ИЗ ПРИЛОЖЕНИЯ</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"Подключение <code>{connection_id[:16]}</code>: {'включено' if enabled else 'выключено'}."
+    )
+    return {"ok": True, "is_enabled": enabled}

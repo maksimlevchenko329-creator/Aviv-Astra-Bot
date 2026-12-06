@@ -29,10 +29,11 @@ jobs:
           ARCHIVE="Aviv-Astra-Bot-v${VERSION}.zip"
           zip -r "$RUNNER_TEMP/$ARCHIVE" . \
             -x ".git/*" ".github/*" "data/*" ".env" "*/__pycache__/*" "*.pyc"
-          echo "archive=$RUNNER_TEMP/$ARCHIVE" >> "$GITHUB_OUTPUT"
+          echo "archive_name=$ARCHIVE" >> "$GITHUB_OUTPUT"
+          echo "archive_path=$RUNNER_TEMP/$ARCHIVE" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: ${{ steps.package.outputs.archive }}
-          path: ${{ steps.package.outputs.archive }}
+          name: ${{ steps.package.outputs.archive_name }}
+          path: ${{ steps.package.outputs.archive_path }}
           if-no-files-found: error
           retention-days: 14

@@ -1,7 +1,7 @@
 # 🌌 Aviv Astra
 
-**Version:** 1.8.27  
-**Release:** 1.0 generation - first major release  
+**Version:** 2.8.31  
+**Release:** 2.0 generation - second major release  
 **Runtime:** Python 3.11 / python-telegram-bot 22.8  
 **Target hosting:** Kerit Cloud (Python 3.9–3.12)
 

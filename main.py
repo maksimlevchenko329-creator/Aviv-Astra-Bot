@@ -10,7 +10,7 @@ from telegram.ext import (
 
 from telegram.constants import ParseMode
 
-from config import APP_NAME, APP_VERSION, BOT_TOKEN, OWNER_USER_IDS, LOG_LEVEL, DB_PATH
+from config import APP_NAME, BOT_VERSION, APP_VERSION, BOT_TOKEN, OWNER_USER_IDS, LOG_LEVEL, DB_PATH
 from functions.database import init_db
 from functions.registration import handle_registration_callback
 from functions.admin import handle_admin_callback
@@ -57,7 +57,8 @@ async def notify_owners_online(app: Application) -> None:
     started_at = datetime.now(timezone.utc).strftime("%d.%m.%Y %H:%M:%S UTC")
     tunnel_url = await asyncio.to_thread(wait_for_public_url, 45.0)
     message = (
-        f"🌌 <b>{APP_NAME}</b> <code>v{APP_VERSION}</code>\n"
+        f"🌌 <b>{APP_NAME}</b>\n"
+        f"🤖 Бот: <code>v{BOT_VERSION}</code> · 📱 Приложение: <code>v{APP_VERSION}</code>\n"
         "━━━━━━━━━━━━━━━━━━\n"
         "🟢 <b>СИСТЕМА ЗАПУЩЕНА</b>\n"
         f"🕒 Время запуска: <code>{started_at}</code>\n"
@@ -113,8 +114,8 @@ def main():
     from telegram import Update
     app.add_handler(TypeHandler(Update, handle_business_update), group=2)
 
-    logger.info("%s v%s starting; owners=%s; database=%s",
-                APP_NAME, APP_VERSION, len(OWNER_USER_IDS), DB_PATH)
+    logger.info("%s bot v%s; app v%s; owners=%s; database=%s starting",
+                APP_NAME, BOT_VERSION, APP_VERSION, len(OWNER_USER_IDS), DB_PATH)
     app.run_polling(
         allowed_updates=[
             "message", "callback_query", "business_connection",

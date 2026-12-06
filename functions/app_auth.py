@@ -22,7 +22,7 @@ def create_pairing_code(user_id: int) -> str:
         if not row or row["status"] != "approved":
             raise PermissionError("Only the owner and approved users can link the app.")
 
-    code = secrets.token_hex(4).upper()
+    code = "".join(secrets.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(12))
     now = datetime.now(timezone.utc)
     expires = (now + timedelta(minutes=PAIRING_TTL_MINUTES)).isoformat()
     with db() as conn:
@@ -39,7 +39,7 @@ def create_pairing_code(user_id: int) -> str:
 
 def exchange_pairing_code(code: str, device_name: str = "Android device") -> tuple[str, dict] | None:
     normalized = (code or "").strip().upper()
-    if len(normalized) != 8 or not normalized.isalnum():
+    if len(normalized) != 12 or not normalized.isalnum():
         return None
 
     now = datetime.now(timezone.utc)
@@ -68,10 +68,12 @@ def exchange_pairing_code(code: str, device_name: str = "Android device") -> tup
 
         token = secrets.token_urlsafe(32)
         expires_at = (now + timedelta(days=SESSION_TTL_DAYS)).isoformat()
-        conn.execute(
+        consumed = conn.execute(
             "UPDATE app_pairing_codes SET consumed_at=? WHERE code_hash=? AND consumed_at IS NULL",
             (now.isoformat(), _digest(normalized)),
         )
+        if consumed.rowcount != 1:
+            return None
         conn.execute(
             "INSERT INTO app_sessions(token_hash,user_id,device_name,created_at,expires_at,last_used_at) "
             "VALUES(?,?,?,?,?,?)",

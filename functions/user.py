@@ -22,8 +22,7 @@ def _home_keyboard(owner: bool):
          _button("📚 Помощь", "help", "primary")],
         [_button("📊 Статус", "status", "primary"),
          _button("🗂 Секретарь", "secretary", "success")],
-        [_button("⚙️ Настройки", "settings", "primary"),
-         _button("🤖 Автоматизация", "connect", "success")],
+        [_button("🔗 Подключить Секретаря", "settings", "success")],
     ]
     if owner:
         rows.extend([

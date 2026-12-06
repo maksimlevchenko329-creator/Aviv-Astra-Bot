@@ -97,6 +97,21 @@ def init_db() -> None:
             UNIQUE (connection_id, chat_id, message_id, version_number),
             UNIQUE (update_id)
         );
+        CREATE TABLE IF NOT EXISTS media_files (
+            connection_id TEXT NOT NULL,
+            chat_id INTEGER NOT NULL,
+            message_id INTEGER NOT NULL,
+            version_number INTEGER NOT NULL,
+            media_type TEXT NOT NULL,
+            relative_path TEXT NOT NULL,
+            file_name TEXT,
+            mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+            file_size INTEGER NOT NULL DEFAULT 0,
+            archived_at TEXT NOT NULL,
+            PRIMARY KEY (connection_id, chat_id, message_id, version_number)
+        );
+        CREATE INDEX IF NOT EXISTS idx_media_files_message
+            ON media_files(connection_id, chat_id, message_id, version_number);
         CREATE TABLE IF NOT EXISTS app_pairing_codes (
             code_hash TEXT PRIMARY KEY,
             user_id INTEGER NOT NULL,

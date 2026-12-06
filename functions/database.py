@@ -137,6 +137,14 @@ def init_db() -> None:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(messages)")}
         if "chat_username" not in columns:
             conn.execute("ALTER TABLE messages ADD COLUMN chat_username TEXT")
+        media_columns = {row["name"] for row in conn.execute("PRAGMA table_info(media_files)")}
+        if "downloaded_at" not in media_columns:
+            conn.execute("ALTER TABLE media_files ADD COLUMN downloaded_at TEXT")
+        if "delete_after" not in media_columns:
+            conn.execute("ALTER TABLE media_files ADD COLUMN delete_after TEXT")
+        if "cloud_deleted_at" not in media_columns:
+            conn.execute("ALTER TABLE media_files ADD COLUMN cloud_deleted_at TEXT")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_media_files_expiry ON media_files(delete_after, cloud_deleted_at)")
 
 
 def get_user(user_id: int):

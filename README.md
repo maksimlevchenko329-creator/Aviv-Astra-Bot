@@ -105,3 +105,8 @@ The archive stores message text, metadata, edited versions, and deletion markers
 ## Security and data
 
 Never commit live `.env` files, bot tokens, or signing secrets. Restrict access to the SQLite database and `MEDIA_DIR`: they contain Telegram identifiers, registration details, message content, and potentially private attachments. Archived media is retained indefinitely until manually removed by the owner or the hosting storage is lost. Back up both the database and media directory together.
+
+
+## Smart Media Archive (v2.15.49)
+
+Медиа синхронизируется в локальный архив Android-приложения. Приложение подтверждает загрузку только после записи файла и проверки SHA-256. После подтверждения сервер хранит облачную копию ещё 7 дней, затем удаляет физический файл и оставляет метаданные события. Если приложение не подтвердило загрузку, файл не удаляется. Локальный архив хранится в приватной области приложения и доступен без сети; удаление приложения или очистка его данных удаляет локальные копии.

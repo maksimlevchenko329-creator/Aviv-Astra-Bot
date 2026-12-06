@@ -35,6 +35,14 @@ class PairingExchange(BaseModel):
     device_name: str = Field(default="Android device", max_length=80)
 
 
+class MediaArchiveAck(BaseModel):
+    connection_id: str = Field(min_length=1, max_length=256)
+    chat_id: int
+    message_id: int
+    version: int = Field(ge=1)
+    sha256: str = Field(pattern="^[a-fA-F0-9]{64}$")
+
+
 def current_session(authorization: str | None = Header(default=None)) -> dict:
     scheme, _, supplied = (authorization or "").partition(" ")
     if scheme.lower() != "bearer" or not supplied:
@@ -328,28 +336,34 @@ def conversation_messages(
 @app.get("/v1/media/{connection_id}/{chat_id}/{message_id}")
 def message_media(
     connection_id: str, chat_id: int, message_id: int,
+    version: int | None = Query(default=None, ge=1),
     session: dict = Depends(current_session),
 ):
     with db() as conn:
         row = conn.execute("""
-            SELECT m.current_json, bc.owner_user_id,
+            SELECT COALESCE(mv.message_json, m.current_json) AS media_json, bc.owner_user_id,
                    mf.relative_path AS archived_path, mf.mime_type AS archived_mime,
-                   mf.file_name AS archived_name
+                   mf.file_name AS archived_name, mf.cloud_deleted_at
             FROM messages AS m
             JOIN business_connections AS bc ON bc.connection_id=m.connection_id
             LEFT JOIN media_files AS mf
               ON mf.connection_id=m.connection_id
              AND mf.chat_id=m.chat_id
              AND mf.message_id=m.message_id
-             AND mf.version_number=(
+             AND mf.version_number=COALESCE(?,(
                  SELECT MAX(mf2.version_number) FROM media_files AS mf2
                   WHERE mf2.connection_id=m.connection_id
                     AND mf2.chat_id=m.chat_id AND mf2.message_id=m.message_id
-             )
+             ))
+            LEFT JOIN message_versions AS mv
+              ON mv.connection_id=m.connection_id AND mv.chat_id=m.chat_id
+             AND mv.message_id=m.message_id AND mv.version_number=mf.version_number
             WHERE m.connection_id=? AND m.chat_id=? AND m.message_id=?
-        """, (connection_id, chat_id, message_id)).fetchone()
+        """, (version, connection_id, chat_id, message_id)).fetchone()
     if not row or (session["role"] != "owner" and row["owner_user_id"] != session["user_id"]):
         raise HTTPException(status_code=404, detail="Медиа не найдено.")
+    if row["cloud_deleted_at"]:
+        raise HTTPException(status_code=410, detail="Облачная копия удалена после сохранения в локальном архиве приложения.")
     if row["archived_path"]:
         media_root = MEDIA_DIR.resolve()
         archived_file = (MEDIA_DIR / row["archived_path"]).resolve()
@@ -364,7 +378,7 @@ def message_media(
     if not BOT_TOKEN:
         raise HTTPException(status_code=503, detail="Telegram Bot API не настроен.")
     try:
-        payload = json.loads(row["current_json"] or "{}")
+        payload = json.loads(row["media_json"] or "{}")
         media = None
         for field in ("photo", "sticker", "video", "animation", "document", "audio", "voice", "video_note"):
             value = payload.get(field)
@@ -412,6 +426,60 @@ def message_media(
         raise HTTPException(status_code=502, detail="Не удалось загрузить медиа из Telegram.") from error
 
 
+
+@app.get("/v1/media/archive")
+def media_archive(session: dict = Depends(current_session)):
+    from functions.media_retention import cleanup_expired_media
+    cleanup_expired_media()
+    owner = session["role"] == "owner"
+    with db() as conn:
+        rows = conn.execute("""
+            SELECT mf.connection_id, mf.chat_id, mf.message_id, mf.version_number,
+                   mf.media_type, mf.file_name, mf.mime_type, mf.file_size, mf.archived_at
+            FROM media_files mf
+            JOIN business_connections bc ON bc.connection_id=mf.connection_id
+            WHERE mf.cloud_deleted_at IS NULL AND (?=1 OR bc.owner_user_id=?)
+            ORDER BY mf.archived_at ASC
+        """, (int(owner), session["user_id"])).fetchall()
+    return {"items": [{
+        "connection_id": r["connection_id"], "chat_id": r["chat_id"],
+        "message_id": r["message_id"], "version": r["version_number"],
+        "type": r["media_type"], "file_name": r["file_name"],
+        "mime_type": r["mime_type"], "file_size": r["file_size"],
+        "archived_at": r["archived_at"]
+    } for r in rows]}
+
+
+@app.post("/v1/media/archive/ack")
+def acknowledge_media(payload: MediaArchiveAck, session: dict = Depends(current_session)):
+    import hashlib
+    from datetime import timedelta
+    with db() as conn:
+        row = conn.execute("""
+            SELECT mf.relative_path, bc.owner_user_id
+            FROM media_files mf JOIN business_connections bc ON bc.connection_id=mf.connection_id
+            WHERE mf.connection_id=? AND mf.chat_id=? AND mf.message_id=? AND mf.version_number=?
+              AND mf.cloud_deleted_at IS NULL
+        """, (payload.connection_id, payload.chat_id, payload.message_id, payload.version)).fetchone()
+        if not row or (session["role"] != "owner" and row["owner_user_id"] != session["user_id"]):
+            raise HTTPException(status_code=404, detail="Вложение не найдено.")
+        root = MEDIA_DIR.resolve()
+        path = (MEDIA_DIR / row["relative_path"]).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            raise HTTPException(status_code=404, detail="Облачный файл недоступен.")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest.lower() != payload.sha256.lower():
+            raise HTTPException(status_code=409, detail="Контрольная сумма не совпадает. Файл не подтверждён.")
+        now = datetime.now(timezone.utc)
+        expiry = (now + timedelta(days=7)).isoformat()
+        conn.execute("""
+            UPDATE media_files SET downloaded_at=COALESCE(downloaded_at, ?),
+                   delete_after=COALESCE(delete_after, ?)
+            WHERE connection_id=? AND chat_id=? AND message_id=? AND version_number=?
+        """, (now.isoformat(), expiry, payload.connection_id, payload.chat_id, payload.message_id, payload.version))
+    return {"ok": True, "verified": True, "cloud_delete_after": expiry}
+
+
 @app.get("/v1/users")
 def users(
     session: dict = Depends(require_owner),
@@ -439,6 +507,16 @@ def start_api_server() -> None:
         return
 
     def serve() -> None:
+        import time
+        from functions.media_retention import cleanup_expired_media
+        def cleanup_loop():
+            while True:
+                try:
+                    cleanup_expired_media()
+                except Exception:
+                    logger.exception("Media archive cleanup failed")
+                time.sleep(3600)
+        threading.Thread(target=cleanup_loop, name="aviv-media-cleanup", daemon=True).start()
         config = uvicorn.Config(app, host=API_HOST, port=API_PORT, log_level="info")
         server = uvicorn.Server(config)
         server.run()

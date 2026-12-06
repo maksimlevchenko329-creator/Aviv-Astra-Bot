@@ -12,7 +12,7 @@ from functions.database import db
 
 logger = logging.getLogger("Aviv Astra.API")
 API_HOST = os.getenv("API_HOST", "0.0.0.0").strip()
-API_PORT = int(os.getenv("PORT", os.getenv("API_PORT", "8000")))
+API_PORT = int(os.getenv("PORT") or os.getenv("API_PORT") or os.getenv("SERVER_PORT") or "8000")
 API_ENABLED = os.getenv("API_ENABLED", "1").strip().lower() not in {"0", "false", "no"}
 
 app = FastAPI(

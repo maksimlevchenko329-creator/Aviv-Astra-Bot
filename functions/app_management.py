@@ -262,13 +262,13 @@ def update_profile(payload: ProfileUpdate, session: dict = Depends(require_owner
     if not changed:
         raise HTTPException(status_code=422, detail="Нет полей для изменения.")
     if changed:
-        details = "\\n".join(
-            f"<b>{html.escape(label)}:</b>\\nБыло: <blockquote>{html.escape(old[:700])}</blockquote>\\nСтало: <blockquote>{html.escape(new[:700])}</blockquote>"
+        details = "\n".join(
+            f"<b>{html.escape(label)}:</b>\nБыло: <blockquote>{html.escape(old[:700])}</blockquote>\nСтало: <blockquote>{html.escape(new[:700])}</blockquote>"
             for label, old, new in diffs
         )
         notify_owners(
-            "📱 <b>ИЗМЕНЕНИЕ TELEGRAM-ПРОФИЛЯ ИЗ ПРИЛОЖЕНИЯ</b>\\n━━━━━━━━━━━━━━━━━━\\n"
-            f"Изменил: <b>Владелец через Aviv Astra</b>\\nПодключение владельца: <code>{row['owner_user_id']}</code>\\n\\n{details}"
+            "📱 <b>ИЗМЕНЕНИЕ TELEGRAM-ПРОФИЛЯ ИЗ ПРИЛОЖЕНИЯ</b>\n━━━━━━━━━━━━━━━━━━\n"
+            f"Изменил: <b>Владелец через Aviv Astra</b>\nПодключение владельца: <code>{row['owner_user_id']}</code>\n\n{details}"
         )
     return {"ok": True, "changed": changed, "changes": [{"field": x[0], "before": x[1], "after": x[2]} for x in diffs]}
 

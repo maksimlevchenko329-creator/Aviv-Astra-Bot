@@ -9,11 +9,12 @@ from datetime import datetime, timedelta, timezone
 
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from functions.app_auth import exchange_pairing_code, get_app_session, revoke_app_session
 from functions.database import db
-from config import BOT_TOKEN
+from config import BOT_TOKEN, MEDIA_DIR
 
 logger = logging.getLogger("Aviv Astra.API")
 API_HOST = os.getenv("API_HOST", "0.0.0.0").strip()
@@ -331,13 +332,35 @@ def message_media(
 ):
     with db() as conn:
         row = conn.execute("""
-            SELECT m.current_json, bc.owner_user_id
+            SELECT m.current_json, bc.owner_user_id,
+                   mf.relative_path AS archived_path, mf.mime_type AS archived_mime,
+                   mf.file_name AS archived_name
             FROM messages AS m
             JOIN business_connections AS bc ON bc.connection_id=m.connection_id
+            LEFT JOIN media_files AS mf
+              ON mf.connection_id=m.connection_id
+             AND mf.chat_id=m.chat_id
+             AND mf.message_id=m.message_id
+             AND mf.version_number=(
+                 SELECT MAX(mf2.version_number) FROM media_files AS mf2
+                  WHERE mf2.connection_id=m.connection_id
+                    AND mf2.chat_id=m.chat_id AND mf2.message_id=m.message_id
+             )
             WHERE m.connection_id=? AND m.chat_id=? AND m.message_id=?
         """, (connection_id, chat_id, message_id)).fetchone()
     if not row or (session["role"] != "owner" and row["owner_user_id"] != session["user_id"]):
         raise HTTPException(status_code=404, detail="Медиа не найдено.")
+    if row["archived_path"]:
+        media_root = MEDIA_DIR.resolve()
+        archived_file = (MEDIA_DIR / row["archived_path"]).resolve()
+        if archived_file.is_relative_to(media_root) and archived_file.is_file():
+            return FileResponse(
+                path=archived_file,
+                media_type=row["archived_mime"] or "application/octet-stream",
+                filename=row["archived_name"] or archived_file.name,
+                content_disposition_type="inline",
+                headers={"Cache-Control": "private, max-age=3600"},
+            )
     if not BOT_TOKEN:
         raise HTTPException(status_code=503, detail="Telegram Bot API не настроен.")
     try:

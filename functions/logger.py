@@ -1,6 +1,9 @@
 import json
 import logging
 import html
+import hashlib
+import mimetypes
+from pathlib import Path
 from datetime import datetime, timezone
 
 from telegram import Update
@@ -8,7 +11,7 @@ from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
 from functions.access import can_use_secretary
-from config import OWNER_USER_IDS
+from config import OWNER_USER_IDS, MEDIA_DIR
 from functions.database import db, now_iso
 
 logger = logging.getLogger("Aviv Astra.Logger")
@@ -91,6 +94,71 @@ def _media_file_id(message_data):
     return None, None
 
 
+async def _archive_message_media(context, connection_id, message, version):
+    """Persist each media-bearing message version under the durable data directory."""
+    payload = json.loads(message.to_json())
+    kind, file_id = _media_file_id(payload)
+    if not file_id:
+        return
+    key = f"{connection_id}:{message.chat_id}:{message.message_id}:{version}"
+    digest = hashlib.sha256(key.encode("utf-8")).hexdigest()
+    with db() as conn:
+        existing = conn.execute(
+            """SELECT relative_path FROM media_files
+               WHERE connection_id=? AND chat_id=? AND message_id=? AND version_number=?""",
+            (connection_id, message.chat_id, message.message_id, version),
+        ).fetchone()
+    if existing:
+        saved_path = MEDIA_DIR / existing["relative_path"]
+        if saved_path.is_file():
+            return
+    try:
+        telegram_file = await context.bot.get_file(file_id)
+        remote_path = telegram_file.file_path or ""
+        extension = Path(remote_path).suffix[:12]
+        if not extension:
+            extension = mimetypes.guess_extension(
+                getattr(message, "effective_attachment", None).__class__.__name__.lower()
+                if getattr(message, "effective_attachment", None) else ""
+            ) or ".bin"
+        relative_path = Path(digest[:2]) / f"{digest}{extension}"
+        destination = MEDIA_DIR / relative_path
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        temporary = destination.with_name(destination.name + ".part")
+        await telegram_file.download_to_drive(custom_path=temporary)
+        temporary.replace(destination)
+        media_object = None
+        for field in ("photo", "sticker", "video", "animation", "document", "audio", "voice", "video_note"):
+            value = payload.get(field)
+            if field == "photo" and isinstance(value, list):
+                media_object = max(value, key=lambda item: item.get("file_size", 0), default=None)
+            elif isinstance(value, dict):
+                media_object = value
+            if media_object:
+                break
+        original_name = (media_object or {}).get("file_name") or Path(remote_path).name or f"{kind}-{message.message_id}"
+        mime_type = mimetypes.guess_type(original_name)[0] or mimetypes.guess_type(remote_path)[0] or "application/octet-stream"
+        file_size = destination.stat().st_size
+        with db() as conn:
+            conn.execute(
+                """INSERT OR REPLACE INTO media_files
+                   (connection_id,chat_id,message_id,version_number,media_type,
+                    relative_path,file_name,mime_type,file_size,archived_at)
+                   VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                (connection_id, message.chat_id, message.message_id, version, kind,
+                 relative_path.as_posix(), original_name, mime_type, file_size, now_iso()),
+            )
+        logger.info(
+            "Archived media type=%s bytes=%s chat_id=%s message_id=%s version=%s",
+            kind, file_size, message.chat_id, message.message_id, version,
+        )
+    except Exception:
+        logger.exception(
+            "Could not persist Telegram media chat_id=%s message_id=%s version=%s",
+            message.chat_id, message.message_id, version,
+        )
+
+
 async def _send_deleted_media(context, owner_chat_id, saved):
     if not saved:
         return
@@ -144,6 +212,7 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             return
         edited = update.edited_business_message is not None
         version, changed, previous_text = _save_message(connection_id, message, update.update_id, edited)
+        await _archive_message_media(context, connection_id, message, version)
         if edited and changed:
             actor = message.from_user.full_name if message.from_user else "Неизвестный отправитель"
             actor_username = f" (@{message.from_user.username})" if message.from_user and message.from_user.username else ""

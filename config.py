@@ -7,7 +7,7 @@ ENV_FILE = Path(__file__).resolve().with_name(".env")
 load_dotenv(dotenv_path=ENV_FILE, override=False)
 
 APP_NAME = "Aviv Astra"
-PROJECT_VERSION = os.getenv("PROJECT_VERSION", "2.13.49").strip() or "2.13.49"
+PROJECT_VERSION = os.getenv("PROJECT_VERSION", "2.14.49").strip() or "2.14.49"
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 OWNER_USER_IDS = {
     int(value.strip())
@@ -15,5 +15,6 @@ OWNER_USER_IDS = {
     if value.strip()
 }
 DB_PATH = Path(os.getenv("DB_PATH", "data/aviv_astra.sqlite3"))
+MEDIA_DIR = Path(os.getenv("MEDIA_DIR", "data/media"))
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO").upper()
 BLACKLIST_REPLY_COOLDOWN = 5

@@ -84,7 +84,7 @@ Manually typed commands prefixed with `!` are also parsed. Telegram's command me
 
 Connect the bot using Telegram Settings → Account → Chat Automation. The bot owner must enable Secretary Mode in @BotFather. The Secretary processes only the connected-account updates Telegram delivers for selected chats and granted rights.
 
-The archive stores message text, metadata, edited versions, and deletion markers in SQLite. Media attachments are downloaded into `MEDIA_DIR` and indexed in the `media_files` table, including separate media versions after edits. Media files are retained indefinitely; there is no automatic expiry or cleanup. Keep the data directory on persistent storage and monitor available disk space. Telegram Bot API cloud downloads are subject to Telegram file-size limits; if a file cannot be downloaded, the failure is recorded in the bot log and that attachment is not yet in the permanent archive. Telegram deletion updates do not identify who deleted a message. Deleting a message in Telegram does not delete its archived copy.
+The archive stores message text, metadata, edited versions, and deletion markers in SQLite. Media attachments are downloaded into `MEDIA_DIR` and indexed in the `media_files` table, including separate media versions after edits. Media files remain on the server until the Android app downloads them and confirms the local copy with SHA-256. The server then retains the cloud copy for 7 additional days before deleting the physical file; message metadata and event history remain in SQLite. Files without a verified app acknowledgement are never automatically deleted. Keep the data directory on persistent storage and monitor available disk space. Telegram Bot API cloud downloads are subject to Telegram file-size limits; if a file cannot be downloaded, the failure is recorded in the bot log. Telegram deletion updates do not identify who deleted a message.
 
 ## Project structure
 
@@ -104,7 +104,7 @@ The archive stores message text, metadata, edited versions, and deletion markers
 
 ## Security and data
 
-Never commit live `.env` files, bot tokens, or signing secrets. Restrict access to the SQLite database and `MEDIA_DIR`: they contain Telegram identifiers, registration details, message content, and potentially private attachments. Archived media is retained indefinitely until manually removed by the owner or the hosting storage is lost. Back up both the database and media directory together.
+Never commit live `.env` files, bot tokens, or signing secrets. Restrict access to the SQLite database and `MEDIA_DIR`: they contain Telegram identifiers, registration details, message content, and potentially private attachments. Unacknowledged media remains on the server. After a verified local app download, its cloud copy is removed after 7 days; the local Android copy remains until app data is cleared or the app is uninstalled. Back up both the database and media directory together.
 
 
 ## Smart Media Archive (v2.15.49)

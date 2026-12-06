@@ -44,7 +44,7 @@ def _back_keyboard(owner: bool):
 
 def _settings_keyboard():
     return InlineKeyboardMarkup([
-        [InlineKeyboardButton("⚙️ Открыть настройки Telegram", url="tg://settings/edit")],
+        [InlineKeyboardButton("⚙️ Открыть настройки Telegram", url="tg://settings")],
         [_button("⬅️ Главное меню", "home", "primary")],
     ])
 
@@ -114,15 +114,18 @@ async def _view(action: str, user, context):
     if action == "help":
         text = (
             "📚 <b>СПРАВКА AVIV ASTRA</b>\n━━━━━━━━━━━━━━━━━━\n"
-            "<b>Основное</b>\n"
+            "<b>Команды пользователя</b>\n"
             "/start — запуск\n/menu — главное меню\n/profile — профиль\n"
-            "/settings — настройки\n/help — справка\n/status — статус\n"
-            "/ping — проверка связи\n/about — о проекте\n/secretary — Секретарь\n"
-            "/register — регистрация\n\n"
-            "<b>Команды владельца</b>\n/connections — подключения через автоматизацию чатов\n"
-            "/pending — заявки\n/users — пользователи\n/restrict и /unrestrict — ограничения\n"
-            "/blacklist — ЧС\n/pupi — временные ограничения"
+            "/settings — подключение Секретаря\n/help — справка\n/status — статус\n"
+            "/ping — проверка связи\n/about — о проекте\n/secretary — Секретарь"
         )
+        if owner:
+            text += (
+                "\n\n<b>Команды владельца</b>\n"
+                "/connections — подключения пользователей\n/pending — заявки\n"
+                "/users — пользователи\n/restrict и /unrestrict — ограничения\n"
+                "/blacklist — ЧС\n/pupi — временные ограничения"
+            )
         return text, _back_keyboard(owner), None
     if action == "status":
         if owner:
@@ -139,10 +142,18 @@ async def _view(action: str, user, context):
         return f"📊 <b>СТАТУС ДОСТУПА</b>\n━━━━━━━━━━━━━━━━━━\n{label}", _back_keyboard(owner), None
     if action == "secretary":
         with db() as conn:
-            count = conn.execute("SELECT COUNT(*) n FROM messages").fetchone()["n"]
-            deleted = conn.execute("SELECT COUNT(*) n FROM messages WHERE is_deleted=1").fetchone()["n"]
-            versions = conn.execute("SELECT COUNT(*) n FROM message_versions").fetchone()["n"]
-            links = conn.execute("SELECT COUNT(*) n FROM business_connections WHERE is_enabled=1").fetchone()["n"]
+            if owner:
+                scope = ""
+                params = ()
+            else:
+                scope = " WHERE connection_id IN (SELECT connection_id FROM business_connections WHERE owner_user_id=?)"
+                params = (user.id,)
+            count = conn.execute("SELECT COUNT(*) n FROM messages" + scope, params).fetchone()["n"]
+            deleted = conn.execute("SELECT COUNT(*) n FROM messages WHERE is_deleted=1" + scope, params).fetchone()["n"]
+            version_scope = "" if owner else " WHERE connection_id IN (SELECT connection_id FROM business_connections WHERE owner_user_id=?)"
+            versions = conn.execute("SELECT COUNT(*) n FROM message_versions" + version_scope, params).fetchone()["n"]
+            link_scope = "" if owner else " AND owner_user_id=?"
+            links = conn.execute("SELECT COUNT(*) n FROM business_connections WHERE is_enabled=1" + link_scope, params).fetchone()["n"]
         text = (
             "🗂 <b>СЕКРЕТАРЬ · LOGGER</b>\n━━━━━━━━━━━━━━━━━━\n"
             "Журнал событий переписки, полученных через «Автоматизацию чатов».\n\n"
@@ -154,14 +165,14 @@ async def _view(action: str, user, context):
         return text, _back_keyboard(owner), None
     if action in {"settings", "connect"}:
         text = (
-            "⚙️ <b>НАСТРОЙКИ AVIV ASTRA</b>\n━━━━━━━━━━━━━━━━━━\n"
-            "Подключение Aviv Astra к аккаунту выполняется в разделе Business Bots Telegram.\n\n"
+            "⚙️ <b>ПОДКЛЮЧЕНИЕ СЕКРЕТАРЯ</b>\n━━━━━━━━━━━━━━━━━━\n"
+            "Aviv Astra подключается к твоему аккаунту через встроенную функцию Telegram «Автоматизация чатов».\n\n"
             "1. Открой настройки Telegram.\n"
-            "2. Перейди в Telegram Business → Боты.\n"
-            "3. Добавь <b>@AvivAstra_bot</b>.\n"
-            "4. Выбери чаты и разрешения, которые должен получить Секретарь.\n\n"
-            "Настройка Secretary Mode самого бота в @BotFather выполняется владельцем один раз. "
-            "Повторять её при каждом подключении аккаунта не нужно."
+            "2. Перейди в «Аккаунт» → «Автоматизация чатов».\n"
+            "3. Найди <b>@AvivAstra_bot</b> и выбери его.\n"
+            "4. Подтверди подключение и настрой, к каким чатам у Секретаря будет доступ.\n\n"
+            "После подключения вернись в бот - он сообщит, когда Секретарь будет активен. "
+            "Отключить его можно в том же разделе Telegram."
         )
         return text, _settings_keyboard(), None
     if action == "connections":
@@ -172,7 +183,7 @@ async def _view(action: str, user, context):
                 "SELECT connection_id,is_enabled,rights_json FROM business_connections ORDER BY updated_at DESC"
             ).fetchall()
         if not rows:
-            text = "🔌 <b>BUSINESS-ПОДКЛЮЧЕНИЯ</b>\n━━━━━━━━━━━━━━━━━━\nПока нет подключённых аккаунтов."
+            text = "🔌 <b>ПОДКЛЮЧЕНИЯ АВТОМАТИЗАЦИИ ЧАТОВ</b>\n━━━━━━━━━━━━━━━━━━\nПока нет подключённых аккаунтов."
         else:
             lines = ["🔌 <b>BUSINESS-ПОДКЛЮЧЕНИЯ</b>", "━━━━━━━━━━━━━━━━━━"]
             for row in rows:
@@ -249,6 +260,8 @@ async def handle_menu_callback(update: Update, context: ContextTypes.DEFAULT_TYP
     if query is None or user is None or not (query.data or "").startswith("menu:"):
         return False
     await query.answer()
+    if not await gate(update, context, reply=False):
+        return True
     action = query.data.partition(":")[2]
     await _show_menu_message(query.message, user, context, action)
     return True

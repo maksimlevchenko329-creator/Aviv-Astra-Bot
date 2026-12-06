@@ -112,7 +112,14 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     deleted = update.deleted_business_messages
     if deleted:
         row = _connection(deleted.business_connection_id)
-        if not row or not row["is_enabled"]:
+        if (
+            not row
+            or not row["is_enabled"]
+            or not is_owner(row["owner_user_id"])
+        ):
+            logger.warning(
+                "Ignored deleted Business messages for an inactive or unauthorized connection"
+            )
             return
         for message_id in deleted.message_ids:
             with db() as conn:

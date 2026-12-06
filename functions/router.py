@@ -8,12 +8,33 @@ from functions.registration import start_registration, handle_registration_messa
 from functions.user import start, menu, profile, help_command, settings_command, status_command, ping, about, secretary
 from functions.admin import pending_command, users_command, restrict_command, unrestrict_command, blocklist_command, pupi_command
 from functions.logger import handle_update as handle_business_update
-
+from functions.app_auth import create_pairing_code
 
 
 async def _id(update, context):
     if await gate(update, context):
         await update.effective_message.reply_text(f"🆔 <b>Ваш Telegram ID</b>\n<code>{update.effective_user.id}</code>")
+
+
+async def linkapp(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    user = update.effective_user
+    if message is None or user is None or not await gate(update, context):
+        return
+    if message.chat.type != "private":
+        await message.reply_text("🔐 Для привязки приложения открой личный чат с ботом и отправь /linkapp.")
+        return
+    try:
+        code = create_pairing_code(user.id)
+    except PermissionError:
+        await message.reply_text("⛔ Привязка приложения доступна только владельцу и одобренным пользователям.")
+        return
+    await message.reply_text(
+        "📱 <b>ПРИВЯЗКА AVIV ASTRA</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"Твой одноразовый код: <code>{code}</code>\n\n"
+        "Введи его в приложении Aviv Astra. Код действует 5 минут и подходит только для одной привязки. "
+        "Не отправляй его другим людям."
+    )
 
 
 async def connections(update, context):
@@ -56,7 +77,7 @@ async def stats_command(update, context):
 COMMANDS = {
     "start": start, "menu": menu, "profile": profile, "help": help_command, "settings": settings_command,
     "register": start_registration, "status": status_command, "ping": ping,
-    "about": about, "secretary": secretary, "id": _id,
+    "about": about, "secretary": secretary, "id": _id, "linkapp": linkapp,
     "pending": pending_command, "users": users_command, "restrict": restrict_command,
     "unrestrict": unrestrict_command, "blacklist": blocklist_command, "pupi": pupi_command,
     "connections": connections, "logger": logger_command, "stats": stats_command,
@@ -89,8 +110,6 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     text = message.text.strip()
-    # Slash commands are handled in the default handler group. Do not treat
-    # their text as an answer to an in-progress registration form.
     if text.startswith("/"):
         return
 

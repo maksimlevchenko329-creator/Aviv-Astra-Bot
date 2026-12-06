@@ -117,7 +117,7 @@ async def _view(action: str, user, context):
             "<b>Команды пользователя</b>\n"
             "/start — запуск\n/menu — главное меню\n/profile — профиль\n"
             "/settings — подключение Секретаря\n/help — справка\n/status — статус\n"
-            "/ping — проверка связи\n/about — о проекте\n/secretary — Секретарь"
+            "/ping — проверка связи\n/about — о проекте\n/secretary — Секретарь\n/linkapp — привязать Android-приложение"
         )
         if owner:
             text += (

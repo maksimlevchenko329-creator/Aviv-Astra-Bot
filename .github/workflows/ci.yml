@@ -24,7 +24,7 @@ jobs:
         run: python -m compileall -q .
 
       - name: Import smoke test
-        run: python -c "import main, functions.registration, functions.admin, functions.router, functions.logger; from functions.user import _home_keyboard; _home_keyboard(True)"
+        run: python -c "import main, functions.registration, functions.admin, functions.router, functions.logger, functions.app_auth; from functions.user import _home_keyboard; _home_keyboard(True)"
 
       - name: Unit tests
         run: python -m unittest discover -s tests -v
@@ -35,7 +35,6 @@ jobs:
           python - <<'PY'
           import hashlib
           import os
-          import re
           from pathlib import Path
           from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -60,18 +59,11 @@ jobs:
                   included.append(relative.as_posix())
 
           required = {
-              "main.py",
-              "config.py",
-              "requirements.txt",
-              ".env.example",
-              "functions/__init__.py",
-              "functions/registration.py",
-              "functions/admin.py",
-              "functions/router.py",
-              "functions/logger.py",
-              "functions/database.py",
-              "functions/access.py",
-              "functions/user.py",
+              "main.py", "config.py", "requirements.txt", ".env.example",
+              "functions/__init__.py", "functions/registration.py", "functions/admin.py",
+              "functions/router.py", "functions/logger.py", "functions/database.py",
+              "functions/access.py", "functions/user.py", "functions/api.py",
+              "functions/app_auth.py",
           }
           missing = sorted(required - set(included))
           if missing:
@@ -89,10 +81,10 @@ jobs:
               if any(name.startswith("Aviv-Astra/") for name in names):
                   raise SystemExit("Unexpected wrapper directory inside ZIP")
               print(f"Verified {len(names)} root-relative ZIP entries")
-              print("\\n".join(sorted(names)))
+              print("\n".join(sorted(names)))
 
           digest = hashlib.sha256(Path(output).read_bytes()).hexdigest()
-          Path(f"{output}.sha256").write_text(f"{digest}  {output}\\n")
+          Path(f"{output}.sha256").write_text(f"{digest}  {output}\n")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"zip_name={output}\n")
               out.write(f"artifact_name=Aviv-Astra-v{APP_VERSION}-verified-release\n")
@@ -102,7 +94,7 @@ jobs:
       - name: Upload verified release ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Aviv-Astra-${{ steps.package.outputs.artifact_name }}
+          name: ${{ steps.package.outputs.artifact_name }}
           path: |
             Aviv-Astra-v*.zip
             Aviv-Astra-v*.zip.sha256

@@ -32,6 +32,36 @@ jobs:
             --exclude='.pytest_cache/' \
             --exclude='deploy/'
 
+      - name: Diagnose Kerit SFTP network
+        env:
+          SFTP_HOST: ${{ secrets.KERIT_SFTP_HOST }}
+          SFTP_PORT: ${{ secrets.KERIT_SFTP_PORT }}
+        run: |
+          python - <<'PY'
+          import os, socket
+          host = os.environ["SFTP_HOST"]
+          port = int(os.environ["SFTP_PORT"])
+          print(f"DNS lookup for {host}")
+          addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+          seen = set()
+          for family, socktype, proto, canonname, sockaddr in addresses:
+              ip = sockaddr[0]
+              if (family, ip) in seen:
+                  continue
+              seen.add((family, ip))
+              label = "IPv6" if family == socket.AF_INET6 else "IPv4"
+              print(f"Testing {label}: {ip}:{port}")
+              sock = socket.socket(family, socktype, proto)
+              sock.settimeout(8)
+              try:
+                  sock.connect(sockaddr)
+                  print(f"SUCCESS: {label} TCP connection established")
+              except Exception as exc:
+                  print(f"FAILED: {label}: {type(exc).__name__}: {exc}")
+              finally:
+                  sock.close()
+          PY
+
       - name: Upload files to Kerit
         uses: wlixcc/SFTP-Deploy-Action@v1.2.6
         with:

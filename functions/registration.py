@@ -139,7 +139,7 @@ async def handle_registration_callback(update: Update, context: ContextTypes.DEF
             for owner_id in OWNER_USER_IDS:
                 await context.bot.send_message(
                     owner_id,
-                    f"⚠️ <b>Попытка регистрации из пупи-списка</b>\\n🆔 ID: <code>{user.id}</code>\\n🔗 Username: @{html.escape(user.username or 'не указан')}"
+                    f"⚠️ <b>Попытка регистрации из пупи-списка</b>\n🆔 ID: <code>{user.id}</code>\n🔗 Username: @{html.escape(user.username or 'не указан')}"
                 )
         return True
     row = get_user(user.id)

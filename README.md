@@ -1,6 +1,6 @@
 # 🌌 Aviv Astra
 
-**Project version:** 2.12.49  
+**Project version:** 2.13.49  
 **Runtime:** Python 3.12 / python-telegram-bot 22.8  
 **Hosting target:** Kerit Cloud
 
@@ -14,7 +14,7 @@ Aviv Astra is a Telegram assistant with registration approval, access moderation
 4. Configure these environment variables in the hosting panel:
    - `BOT_TOKEN` - token from @BotFather.
    - `OWNER_USER_IDS` - comma-separated Telegram IDs of owners.
-   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `2.12.49`.
+   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `2.13.49`.
    - `DB_PATH` - optional SQLite path; default `data/aviv_astra.sqlite3`.
    - `LOG_LEVEL` - optional logging level; default `INFO`.
    - `API_ENABLED` - enable the management API; default `1`.
@@ -43,7 +43,7 @@ Cloudflare Quick Tunnels are intended for testing and development. They have no 
 - `GET /v1/overview` - management summary.
 - `GET /v1/events` - message, edit, and deletion journal.
 - `GET /v1/conversations` and `GET /v1/conversations/{connection_id}/{chat_id}` - archived conversations.
-- `GET /v1/media/{connection_id}/{chat_id}/{message_id}` - authenticated photo/sticker media endpoint.
+- `GET /v1/media/{connection_id}/{chat_id}/{message_id}` - authenticated media endpoint for photos, stickers, videos, animations, audio, voice messages, video notes, and documents.
 - `GET /v1/users`, `GET/POST /v1/moderation`, and `GET/PATCH /v1/connections` - owner management.
 - `GET/PATCH /v1/profile` and profile-photo endpoints - Telegram profile management.
 

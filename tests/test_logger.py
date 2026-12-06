@@ -48,8 +48,8 @@ class SecretaryLoggerTests(unittest.TestCase):
 
     def test_new_message_is_saved_once(self):
         message = self.make_message("first version")
-        self.assertEqual(_save_message("connection-1", message, 100), (1, True))
-        self.assertEqual(_save_message("connection-1", message, 100), (1, False))
+        self.assertEqual(_save_message("connection-1", message, 100), (1, True, None))
+        self.assertEqual(_save_message("connection-1", message, 100), (1, False, "first version"))
 
         with database.db() as conn:
             saved = conn.execute(
@@ -69,9 +69,9 @@ class SecretaryLoggerTests(unittest.TestCase):
         first = self.make_message("first version")
         edited = self.make_message("edited version")
 
-        self.assertEqual(_save_message("connection-1", first, 200), (1, True))
-        self.assertEqual(_save_message("connection-1", edited, 201, edited=True), (2, True))
-        self.assertEqual(_save_message("connection-1", edited, 202, edited=True), (2, False))
+        self.assertEqual(_save_message("connection-1", first, 200), (1, True, None))
+        self.assertEqual(_save_message("connection-1", edited, 201, edited=True), (2, True, "first version"))
+        self.assertEqual(_save_message("connection-1", edited, 202, edited=True), (2, False, "edited version"))
 
         with database.db() as conn:
             rows = conn.execute(

@@ -2,14 +2,17 @@ import json
 import logging
 import os
 import threading
+import urllib.request
+import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 import uvicorn
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from functions.app_auth import exchange_pairing_code, get_app_session, revoke_app_session
 from functions.database import db
+from config import BOT_TOKEN
 
 logger = logging.getLogger("Aviv Astra.API")
 API_HOST = os.getenv("API_HOST", "0.0.0.0").strip()
@@ -317,6 +320,57 @@ def conversation_messages(
         "created_at": r["created_at"], "updated_at": r["updated_at"],
         "message": json.loads(r["current_json"])
     } for r in rows], "limit": limit, "offset": offset}
+
+
+@app.get("/v1/media/{connection_id}/{chat_id}/{message_id}")
+def message_media(
+    connection_id: str, chat_id: int, message_id: int,
+    session: dict = Depends(current_session),
+):
+    with db() as conn:
+        row = conn.execute("""
+            SELECT m.current_json, bc.owner_user_id
+            FROM messages AS m
+            JOIN business_connections AS bc ON bc.connection_id=m.connection_id
+            WHERE m.connection_id=? AND m.chat_id=? AND m.message_id=?
+        """, (connection_id, chat_id, message_id)).fetchone()
+    if not row or (session["role"] != "owner" and row["owner_user_id"] != session["user_id"]):
+        raise HTTPException(status_code=404, detail="Медиа не найдено.")
+    if not BOT_TOKEN:
+        raise HTTPException(status_code=503, detail="Telegram Bot API не настроен.")
+    try:
+        payload = json.loads(row["current_json"] or "{}")
+        media = None
+        for field in ("sticker", "photo"):
+            value = payload.get(field)
+            if field == "photo" and isinstance(value, list) and value:
+                media = max(value, key=lambda item: item.get("file_size", 0))
+            elif isinstance(value, dict):
+                media = value
+            if media:
+                break
+        if not media or not media.get("file_id"):
+            raise HTTPException(status_code=404, detail="У сообщения нет изображения или стикера.")
+        file_id = media["file_id"]
+        request = urllib.request.Request(
+            f"https://api.telegram.org/bot{BOT_TOKEN}/getFile?file_id={urllib.parse.quote(file_id)}"
+        )
+        with urllib.request.urlopen(request, timeout=15) as response:
+            metadata = json.loads(response.read().decode("utf-8"))
+        if not metadata.get("ok"):
+            raise HTTPException(status_code=502, detail="Telegram не вернул файл.")
+        file_path = metadata["result"]["file_path"]
+        file_url = f"https://api.telegram.org/file/bot{BOT_TOKEN}/{file_path}"
+        with urllib.request.urlopen(file_url, timeout=25) as response:
+            content = response.read()
+            content_type = response.headers.get("Content-Type", "application/octet-stream")
+        return Response(content=content, media_type=content_type,
+                        headers={"Cache-Control": "private, max-age=300"})
+    except HTTPException:
+        raise
+    except Exception as error:
+        logger.exception("Could not load Telegram media")
+        raise HTTPException(status_code=502, detail="Не удалось загрузить медиа из Telegram.") from error
 
 
 @app.get("/v1/users")

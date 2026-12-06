@@ -25,7 +25,7 @@ app = FastAPI(
 
 
 class PairingExchange(BaseModel):
-    code: str = Field(min_length=8, max_length=32)
+    code: str = Field(min_length=12, max_length=32)
     device_name: str = Field(default="Android device", max_length=80)
 
 

@@ -3,7 +3,6 @@ import time
 
 from telegram import (
     Update, InlineKeyboardButton, InlineKeyboardMarkup,
-    InputMediaPhoto, ReplyKeyboardRemove,
 )
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
@@ -38,24 +37,21 @@ def _home_keyboard(owner: bool):
 
 
 def _back_keyboard(owner: bool):
+    # Secondary screens return to the home menu. Setup controls are shown only there.
     return InlineKeyboardMarkup([
         [_button("⬅️ Главное меню", "home", "primary")],
-        [_button("⚙️ Настройки", "settings", "primary"),
-         _button("🤖 Автоматизация", "connect", "success")],
     ])
 
 
 def _settings_keyboard():
     return InlineKeyboardMarkup([
-        [_button("🤖 Как подключить бота", "connect", "success")],
         [_button("⬅️ Главное меню", "home", "primary")],
     ])
 
 
 def _connect_keyboard():
     return InlineKeyboardMarkup([
-        [_button("⚙️ Настройки", "settings", "primary"),
-         _button("⬅️ Главное меню", "home", "primary")],
+        [_button("⬅️ Главное меню", "home", "primary")],
     ])
 
 
@@ -165,29 +161,24 @@ async def _view(action: str, user, context):
     if action == "settings":
         text = (
             "⚙️ <b>НАСТРОЙКИ AVIV ASTRA</b>\n━━━━━━━━━━━━━━━━━━\n"
-            "Подключение бота к твоему аккаунту через встроенную функцию Telegram.\n\n"
-            "📲 Открой Telegram → Настройки → Аккаунт → «Автоматизация чатов».\n"
-            "🤖 Выбери <b>Aviv Astra</b> (@AvivAstra_bot).\n"
-            "🔐 Настрой доступные чаты, исключения и разрешения.\n\n"
-            "💡 Для этого не нужна подписка Telegram Premium."
+            "Подключение Aviv Astra к аккаунту выполняется в разделе Business Bots Telegram.\n\n"
+            "1. Открой настройки Telegram.\n"
+            "2. Перейди в Telegram Business → Боты.\n"
+            "3. Добавь <b>@AvivAstra_bot</b>.\n"
+            "4. Выбери чаты и разрешения, которые должен получить Секретарь.\n\n"
+            "Настройка Secretary Mode самого бота в @BotFather выполняется владельцем один раз. "
+            "Повторять её при каждом подключении аккаунта не нужно."
         )
         return text, _settings_keyboard(), None
     if action == "connect":
         text = (
             "🔗 <b>ПОДКЛЮЧЕНИЕ К АККАУНТУ</b>\n━━━━━━━━━━━━━━━━━━\n"
-            "Aviv Astra подключается через встроенную функцию <b>«Автоматизация чатов»</b>. "
-            "Отдельная подписка Telegram Premium или платный тариф Telegram Business не требуются.\n\n"
-            "<b>Как подключить:</b>\n"
-            "1. Открой <b>Настройки</b> Telegram.\n"
-            "2. Перейди в <b>Аккаунт</b>.\n"
-            "3. Открой <b>Автоматизация чатов</b>.\n"
-            "4. Выбери <b>Aviv Astra</b> (@AvivAstra_bot).\n"
-            "5. Выбери чаты и выдай необходимые разрешения.\n\n"
-            "<b>Важно для работы бота:</b> владелец Aviv Astra должен один раз включить "
-            "<b>Secretary Mode</b> для бота в @BotFather. После этого Telegram сможет "
-            "передавать боту разрешённые сообщения и события подключения.\n\n"
-            "⚠️ Не нужно добавлять Aviv Astra в каждый личный чат отдельно - "
-            "доступ настраивается в разделе «Автоматизация чатов»."
+            "Секретарь получает события сообщений из выбранных чатов через Telegram Business Bots.\n\n"
+            "<b>Первичная настройка бота:</b> владелец включает Secretary Mode для Aviv Astra в @BotFather один раз.\n\n"
+            "<b>Подключение аккаунта:</b> открой Telegram → Настройки → Telegram Business → Боты, "
+            "добавь <b>@AvivAstra_bot</b> и выбери нужные чаты и разрешения.\n\n"
+            "После подключения новые сообщения, их редакции и удаления будут поступать в журнал Секретаря. "
+            "Повторно включать Secretary Mode не требуется."
         )
         return text, _connect_keyboard(), None
     if action == "connections":
@@ -240,23 +231,31 @@ async def _view(action: str, user, context):
 
 async def _show_menu_message(message, user, context, action: str):
     text, keyboard, photo_id = await _view(action, user, context)
-    # A Telegram text message cannot be converted into a photo by editMessageMedia.
-    # Replace it only when a real profile photo is available; otherwise edit in place.
-    if photo_id and not message.photo:
-        try:
+    wants_profile_photo = action == "profile" and bool(photo_id)
+
+    if wants_profile_photo:
+        if message.photo:
+            await message.edit_caption(caption=text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
+        else:
             await message.delete()
-        except Exception:
-            pass
-        await context.bot.send_photo(
+            await context.bot.send_photo(
+                chat_id=message.chat_id,
+                photo=photo_id,
+                caption=text,
+                parse_mode=ParseMode.HTML,
+                reply_markup=keyboard,
+            )
+        return
+
+    # Leaving the profile removes its photo so avatars never appear in other sections.
+    if message.photo:
+        await message.delete()
+        await context.bot.send_message(
             chat_id=message.chat_id,
-            photo=photo_id,
-            caption=text,
+            text=text,
             parse_mode=ParseMode.HTML,
             reply_markup=keyboard,
         )
-        return
-    if message.photo:
-        await message.edit_caption(caption=text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
     else:
         await message.edit_text(text=text, parse_mode=ParseMode.HTML, reply_markup=keyboard)
 
@@ -282,37 +281,12 @@ async def menu(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_message or not await gate(update, context):
         return
     owner = is_owner(update.effective_user.id)
-    # Remove the old persistent reply keyboard before displaying the new menu.
-    # This is needed only once after upgrading from the old menu implementation.
+    # The home screen is text-only; the Telegram avatar is shown in the profile only.
     await update.effective_message.reply_text(
-        "⌨️ <i>Клавиатура скрыта. Управление находится под меню.</i>",
+        _home_text(),
         parse_mode=ParseMode.HTML,
-        reply_markup=ReplyKeyboardRemove(),
+        reply_markup=_home_keyboard(owner),
     )
-
-    # Start with the user's current avatar as the menu media. Telegram can then
-    # update the caption in place for every inline navigation action.
-    avatar_id = None
-    try:
-        photos = await context.bot.get_user_profile_photos(update.effective_user.id, limit=1)
-        if photos.total_count and photos.photos and photos.photos[0]:
-            avatar_id = photos.photos[0][-1].file_id
-    except Exception:
-        avatar_id = None
-
-    if avatar_id:
-        await update.effective_message.reply_photo(
-            avatar_id,
-            caption=_home_text(),
-            parse_mode=ParseMode.HTML,
-            reply_markup=_home_keyboard(owner),
-        )
-    else:
-        await update.effective_message.reply_text(
-            _home_text(),
-            parse_mode=ParseMode.HTML,
-            reply_markup=_home_keyboard(owner),
-        )
 
 
 

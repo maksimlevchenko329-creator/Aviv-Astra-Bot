@@ -7,7 +7,7 @@ from telegram import (
 from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
-from config import APP_NAME, APP_VERSION
+from config import APP_NAME, PROJECT_VERSION
 from functions.access import gate, is_owner, status_for
 from functions.database import get_user, db, list_users
 
@@ -51,7 +51,7 @@ def _settings_keyboard():
 
 def _home_text():
     return (
-        f"🌌 <b>{html.escape(APP_NAME)}</b> <code>v{html.escape(APP_VERSION)}</code>\n"
+        f"🌌 <b>{html.escape(APP_NAME)}</b> <code>v{html.escape(PROJECT_VERSION)}</code>\n"
         "━━━━━━━━━━━━━━━━━━\n"
         "<b>Главное меню</b>\n"
         "<i>Выбери нужный раздел.</i>\n\n"
@@ -361,7 +361,7 @@ async def about(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_message or not await gate(update, context):
         return
     await update.effective_message.reply_text(
-        f"🌌 <b>{html.escape(APP_NAME)}</b> <code>v{html.escape(APP_VERSION)}</code>\n"
+        f"🌌 <b>{html.escape(APP_NAME)}</b> <code>v{html.escape(PROJECT_VERSION)}</code>\n"
         "<i>Интеллектуальный помощник с автоматизацией чатов Telegram.</i>",
         parse_mode=ParseMode.HTML,
     )

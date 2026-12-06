@@ -1,4 +1,5 @@
 import json
+import mimetypes
 import logging
 import os
 import threading
@@ -370,7 +371,7 @@ def message_media(
             content = response.read()
             content_type = response.headers.get("Content-Type", "application/octet-stream")
         if not content_type or content_type == "application/octet-stream":
-            content_type = __import__("mimetypes").guess_type(file_path)[0] or "application/octet-stream"
+            content_type = mimetypes.guess_type(file_path)[0] or "application/octet-stream"
         filename = file_path.rsplit("/", 1)[-1] or f"aviv-{message_id}"
         disposition_name = urllib.parse.quote(filename, safe="")
         return Response(

@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from telegram import Update
 from telegram.ext import ContextTypes
 
-from functions.access import is_owner
+from functions.access import can_use_secretary
 from config import OWNER_USER_IDS
 from functions.database import db, now_iso
 
@@ -75,7 +75,7 @@ async def _notify_owner(context, connection_id, text):
 async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.business_connection:
         connection = update.business_connection
-        if not is_owner(connection.user.id):
+        if not can_use_secretary(connection.user.id):
             logger.warning("Rejected Business connection for user_id=%s", connection.user.id)
             return
         rights = connection.rights.to_dict() if connection.rights else {}
@@ -96,7 +96,7 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     if message:
         connection_id = message.business_connection_id
         row = _connection(connection_id)
-        if not row or not row["is_enabled"] or not is_owner(row["owner_user_id"]):
+        if not row or not row["is_enabled"] or not can_use_secretary(row["owner_user_id"]):
             return
         edited = update.edited_business_message is not None
         version, changed = _save_message(connection_id, message, update.update_id, edited)
@@ -115,7 +115,7 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         if (
             not row
             or not row["is_enabled"]
-            or not is_owner(row["owner_user_id"])
+            or not can_use_secretary(row["owner_user_id"])
         ):
             logger.warning(
                 "Ignored deleted Business messages for an inactive or unauthorized connection"

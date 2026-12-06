@@ -176,12 +176,13 @@ def events(
                 JOIN business_connections bc ON bc.connection_id=v.connection_id
                 WHERE v.version_number > 1 AND m.sender_id != bc.owner_user_id
                 UNION ALL
-                SELECT 'delete', connection_id, chat_id, message_id,
-                       sender_id, sender_username, sender_name,
-                       current_text, version_count, updated_at,
-                       NULL AS original_text, chat_username
-                FROM messages m JOIN business_connections bc ON bc.connection_id=m.connection_id
-                WHERE is_deleted = 1 AND m.sender_id != bc.owner_user_id
+                SELECT 'delete', m.connection_id, m.chat_id, m.message_id,
+                       m.sender_id, m.sender_username, m.sender_name,
+                       m.current_text, m.version_count, m.updated_at,
+                       NULL AS original_text, m.chat_username
+                FROM messages AS m
+                JOIN business_connections AS bc ON bc.connection_id=m.connection_id
+                WHERE m.is_deleted = 1 AND m.sender_id != bc.owner_user_id
             ) AS events
             WHERE (? IS NULL OR event_kind = ?)
               AND (? IS NULL OR chat_id = ?)

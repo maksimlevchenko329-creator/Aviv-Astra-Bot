@@ -4,7 +4,7 @@ import urllib.request
 import urllib.error
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
 from config import BOT_TOKEN, OWNER_USER_IDS
@@ -64,7 +64,7 @@ class ModerationEntry(BaseModel):
     days: int | None = Field(default=None, ge=1, le=3650)
 
 
-class BusinessProfileUpdate(BaseModel):
+class ProfileUpdate(BaseModel):
     connection_id: str = Field(min_length=1, max_length=256)
     first_name: str | None = Field(default=None, max_length=64)
     last_name: str | None = Field(default=None, max_length=64)
@@ -141,8 +141,8 @@ def business_connections(session: dict = Depends(require_owner)):
     } for row in rows]}
 
 
-@router.patch("/business/profile")
-def update_business_profile(payload: BusinessProfileUpdate, session: dict = Depends(require_owner)):
+@router.patch("/profile")
+def update_profile(payload: ProfileUpdate, session: dict = Depends(require_owner)):
     with db() as conn:
         row = conn.execute(
             "SELECT connection_id, is_enabled, rights_json, owner_user_id FROM business_connections WHERE connection_id=?",
@@ -200,3 +200,76 @@ def set_connection_enabled(connection_id: str, enabled: bool = Query(...), sessi
         f"Подключение <code>{connection_id[:16]}</code>: {'включено' if enabled else 'выключено'}."
     )
     return {"ok": True, "is_enabled": enabled}
+
+
+@router.post("/profile/photo/{connection_id}")
+async def upload_profile_photo(
+    connection_id: str,
+    request: Request,
+    session: dict = Depends(require_owner),
+):
+    with db() as conn:
+        row = conn.execute(
+            "SELECT connection_id, is_enabled, rights_json, owner_user_id FROM business_connections WHERE connection_id=?",
+            (connection_id,),
+        ).fetchone()
+    if not row or not row["is_enabled"]:
+        raise HTTPException(status_code=404, detail="Активное подключение секретаря не найдено.")
+    rights = json.loads(row["rights_json"] or "{}")
+    if not rights.get("can_edit_profile_photo"):
+        raise HTTPException(status_code=403, detail="В Telegram не выдано право на изменение фото профиля.")
+    content_type = (request.headers.get("content-type") or "").lower()
+    if "image/jpeg" not in content_type and "image/jpg" not in content_type:
+        raise HTTPException(status_code=415, detail="Отправь фотографию в формате JPEG.")
+    photo = await request.body()
+    if not photo or len(photo) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Размер фото должен быть от 1 байта до 10 МБ.")
+    boundary = "AvivAstraPhotoBoundary"
+    body = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="business_connection_id"\r\n\r\n{connection_id}\r\n'
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="photo"; filename="profile.jpg"\r\n'
+        f"Content-Type: image/jpeg\r\n\r\n"
+    ).encode("utf-8") + photo + (
+        f"\r\n--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="photo"; filename="profile.jpg"\r\n'
+        f"Content-Type: image/jpeg\r\n\r\n"
+    ).encode("utf-8")
+    # Telegram expects the InputProfilePhoto object as JSON in the photo field,
+    # and the binary upload under the attach:// reference.
+    marker = b'{"type":"static","photo":"attach://profile_photo"}'
+    body = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="business_connection_id"\r\n\r\n{connection_id}\r\n'
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="photo"\r\n'
+        f"Content-Type: application/json\r\n\r\n"
+    ).encode("utf-8") + marker + (
+        f"\r\n--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="profile_photo"; filename="profile.jpg"\r\n'
+        f"Content-Type: image/jpeg\r\n\r\n"
+    ).encode("utf-8") + photo + f"\r\n--{boundary}--\r\n".encode("utf-8")
+    request_obj = urllib.request.Request(
+        f"https://api.telegram.org/bot{BOT_TOKEN}/setBusinessAccountProfilePhoto",
+        data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request_obj, timeout=30) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        try:
+            result = json.loads(error.read().decode("utf-8"))
+        except Exception:
+            raise HTTPException(status_code=502, detail="Telegram API request failed.") from error
+    except Exception as error:
+        raise HTTPException(status_code=502, detail=f"Telegram API unavailable: {error}") from error
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("description", "Telegram rejected the photo."))
+    notify_owners(
+        "📱 <b>ФОТО ПРОФИЛЯ ОБНОВЛЕНО</b>\\n━━━━━━━━━━━━━━━━━━\\n"
+        f"Аккаунт: <code>{row['owner_user_id']}</code>"
+    )
+    return {"ok": True}

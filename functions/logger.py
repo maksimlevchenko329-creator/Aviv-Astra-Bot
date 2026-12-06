@@ -110,12 +110,12 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             before = previous_text or "[медиа или сообщение без текста]"
             after = message.text or message.caption or "[медиа или сообщение без текста]"
             await _notify_owner(context, connection_id,
-                f"✏️ <b>СООБЩЕНИЕ ИЗМЕНЕНО</b>\\n━━━━━━━━━━━━━━━━━━\\n"
-                f"💬 Чат: <b>{html.escape(chat_label)}</b> (<code>{message.chat_id}</code>)\\n"
-                f"👤 Изменил: <b>{html.escape(actor)}</b>{html.escape(actor_username)}\\n"
-                f"🕒 Время: <code>{datetime.now(timezone.utc).strftime('%d.%m.%Y %H:%M:%S UTC')}</code>\\n"
-                f"↩️ <b>Было:</b>\\n<blockquote>{html.escape(before[:2500])}</blockquote>\\n"
-                f"🆕 <b>Стало:</b>\\n<blockquote>{html.escape(after[:2500])}</blockquote>")
+                f"✏️ <b>СООБЩЕНИЕ ИЗМЕНЕНО</b>\n━━━━━━━━━━━━━━━━━━\n"
+                f"💬 Чат: <b>{html.escape(chat_label)}</b> (<code>{message.chat_id}</code>)\n"
+                f"👤 Изменил: <b>{html.escape(actor)}</b>{html.escape(actor_username)}\n"
+                f"🕒 Время: <code>{datetime.now(timezone.utc).strftime('%d.%m.%Y %H:%M:%S UTC')}</code>\n"
+                f"↩️ <b>Было:</b>\n<blockquote>{html.escape(before[:2500])}</blockquote>\n"
+                f"🆕 <b>Стало:</b>\n<blockquote>{html.escape(after[:2500])}</blockquote>")
 
         return
 
@@ -146,9 +146,9 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             sender_username = f" (@{saved['sender_username']})" if saved and saved["sender_username"] else ""
             chat_label = f"@{deleted.chat.username}" if deleted.chat.username else (deleted.chat.full_name or str(deleted.chat.id))
             await _notify_owner(context, deleted.business_connection_id,
-                f"🗑 <b>СООБЩЕНИЕ УДАЛЕНО</b>\\n━━━━━━━━━━━━━━━━━━\\n"
-                f"💬 Чат: <b>{html.escape(chat_label)}</b> (<code>{deleted.chat.id}</code>)\\n"
-                f"👤 Автор: <b>{html.escape(sender_name)}</b>{html.escape(sender_username)}\\n"
-                f"🕒 Время фиксации: <code>{datetime.now(timezone.utc).strftime('%d.%m.%Y %H:%M:%S UTC')}</code>\\n"
-                f"🆔 ID сообщения: <code>{message_id}</code>\\n\\n"
-                f"<b>Содержание:</b>\\n<blockquote>{html.escape(text[:2500])}</blockquote>")
+                f"🗑 <b>СООБЩЕНИЕ УДАЛЕНО</b>\n━━━━━━━━━━━━━━━━━━\n"
+                f"💬 Чат: <b>{html.escape(chat_label)}</b> (<code>{deleted.chat.id}</code>)\n"
+                f"👤 Автор: <b>{html.escape(sender_name)}</b>{html.escape(sender_username)}\n"
+                f"🕒 Время фиксации: <code>{datetime.now(timezone.utc).strftime('%d.%m.%Y %H:%M:%S UTC')}</code>\n"
+                f"🆔 ID сообщения: <code>{message_id}</code>\n\n"
+                f"<b>Содержание:</b>\n<blockquote>{html.escape(text[:2500])}</blockquote>")

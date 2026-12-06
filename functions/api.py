@@ -1,4 +1,3 @@
-import hmac
 import logging
 import os
 import threading
@@ -6,53 +5,124 @@ from datetime import datetime, timedelta, timezone
 
 import uvicorn
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from pydantic import BaseModel, Field
 
+from functions.app_auth import exchange_pairing_code, get_app_session, revoke_app_session
 from functions.database import db
 
 logger = logging.getLogger("Aviv Astra.API")
-API_TOKEN = os.getenv("API_TOKEN", "").strip()
 API_HOST = os.getenv("API_HOST", "0.0.0.0").strip()
 API_PORT = int(os.getenv("PORT", os.getenv("API_PORT", "8000")))
+API_ENABLED = os.getenv("API_ENABLED", "1").strip().lower() not in {"0", "false", "no"}
 
 app = FastAPI(
     title="Aviv Astra API",
-    version="1.0.0",
+    version="1.1.0",
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
 )
 
 
-def require_api_token(authorization: str | None = Header(default=None)) -> None:
-    if not API_TOKEN:
-        raise HTTPException(status_code=503, detail="API authentication is not configured")
+class PairingExchange(BaseModel):
+    code: str = Field(min_length=8, max_length=32)
+    device_name: str = Field(default="Android device", max_length=80)
+
+
+def current_session(authorization: str | None = Header(default=None)) -> dict:
     scheme, _, supplied = (authorization or "").partition(" ")
-    if scheme.lower() != "bearer" or not supplied or not hmac.compare_digest(supplied, API_TOKEN):
-        raise HTTPException(status_code=401, detail="Invalid or missing API token")
+    if scheme.lower() != "bearer" or not supplied:
+        raise HTTPException(status_code=401, detail="Missing bearer session")
+    session = get_app_session(supplied)
+    if not session:
+        raise HTTPException(status_code=401, detail="Invalid or expired app session")
+    return session
+
+
+def require_owner(session: dict = Depends(current_session)) -> dict:
+    if session["role"] != "owner":
+        raise HTTPException(status_code=403, detail="Owner access required")
+    return session
 
 
 @app.get("/v1/health")
-def health(_: None = Depends(require_api_token)):
-    return {"ok": True, "service": "aviv-astra-api", "utc": datetime.now(timezone.utc).isoformat()}
+def health():
+    return {
+        "ok": True,
+        "service": "aviv-astra-api",
+        "utc": datetime.now(timezone.utc).isoformat(),
+    }
+
+
+@app.post("/v1/auth/exchange")
+def auth_exchange(payload: PairingExchange):
+    result = exchange_pairing_code(payload.code, payload.device_name)
+    if not result:
+        raise HTTPException(status_code=401, detail="Invalid, expired, or already used pairing code")
+    token, account = result
+    return {
+        "access_token": token,
+        "token_type": "Bearer",
+        "expires_at": account["expires_at"],
+        "account": {"user_id": account["user_id"], "role": account["role"]},
+    }
+
+
+@app.get("/v1/auth/me")
+def auth_me(session: dict = Depends(current_session)):
+    return session
+
+
+@app.post("/v1/auth/revoke")
+def auth_revoke(
+    authorization: str | None = Header(default=None),
+    session: dict = Depends(current_session),
+):
+    _, _, token = (authorization or "").partition(" ")
+    revoke_app_session(token)
+    return {"ok": True}
 
 
 @app.get("/v1/overview")
-def overview(_: None = Depends(require_api_token)):
+def overview(session: dict = Depends(current_session)):
+    user_id = session["user_id"]
+    owner = session["role"] == "owner"
     with db() as conn:
-        user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
-        approved_count = conn.execute("SELECT COUNT(*) FROM users WHERE status='approved'").fetchone()[0]
-        pending_count = conn.execute("SELECT COUNT(*) FROM users WHERE status='pending'").fetchone()[0]
+        if owner:
+            user_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            approved_count = conn.execute("SELECT COUNT(*) FROM users WHERE status='approved'").fetchone()[0]
+            pending_count = conn.execute("SELECT COUNT(*) FROM users WHERE status='pending'").fetchone()[0]
+            connection_filter = ""
+            params = ()
+        else:
+            user_count, approved_count, pending_count = 1, 1, 0
+            connection_filter = (
+                " WHERE connection_id IN "
+                "(SELECT connection_id FROM business_connections WHERE owner_user_id=?)"
+            )
+            params = (user_id,)
+
         connection_count = conn.execute(
             "SELECT COUNT(*) FROM business_connections WHERE is_enabled=1"
+            + ("" if owner else " AND owner_user_id=?"),
+            () if owner else (user_id,),
         ).fetchone()[0]
-        message_count = conn.execute("SELECT COUNT(*) FROM messages").fetchone()[0]
-        deleted_count = conn.execute("SELECT COUNT(*) FROM messages WHERE is_deleted=1").fetchone()[0]
+        message_count = conn.execute("SELECT COUNT(*) FROM messages" + connection_filter, params).fetchone()[0]
+        deleted_count = conn.execute(
+            "SELECT COUNT(*) FROM messages WHERE is_deleted=1"
+            + ("" if owner else " AND connection_id IN (SELECT connection_id FROM business_connections WHERE owner_user_id=?)"),
+            () if owner else (user_id,),
+        ).fetchone()[0]
         edited_count = conn.execute(
             "SELECT COUNT(*) FROM message_versions WHERE version_number > 1"
+            + ("" if owner else " AND connection_id IN (SELECT connection_id FROM business_connections WHERE owner_user_id=?)"),
+            () if owner else (user_id,),
         ).fetchone()[0]
         since = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
         recent_events = conn.execute(
-            "SELECT COUNT(*) FROM message_versions WHERE recorded_at >= ?", (since,)
+            "SELECT COUNT(*) FROM message_versions WHERE recorded_at >= ?"
+            + ("" if owner else " AND connection_id IN (SELECT connection_id FROM business_connections WHERE owner_user_id=?)"),
+            (since,) if owner else (since, user_id),
         ).fetchone()[0]
     return {
         "users_total": user_count,
@@ -68,11 +138,13 @@ def overview(_: None = Depends(require_api_token)):
 
 @app.get("/v1/events")
 def events(
-    _: None = Depends(require_api_token),
+    session: dict = Depends(current_session),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     kind: str | None = Query(default=None, pattern="^(message|edit|delete)$"),
 ):
+    owner = session["role"] == "owner"
+    user_id = session["user_id"]
     with db() as conn:
         rows = conn.execute("""
             SELECT event_kind, connection_id, chat_id, message_id, sender_id,
@@ -96,11 +168,14 @@ def events(
                        sender_id, sender_username, sender_name,
                        current_text, version_count, updated_at
                 FROM messages WHERE is_deleted = 1
-            )
+            ) AS events
             WHERE (? IS NULL OR event_kind = ?)
+              AND (? = 1 OR connection_id IN (
+                  SELECT connection_id FROM business_connections WHERE owner_user_id=?
+              ))
             ORDER BY created_at DESC
             LIMIT ? OFFSET ?
-        """, (kind, kind, limit, offset)).fetchall()
+        """, (kind, kind, int(owner), user_id, limit, offset)).fetchall()
     return {
         "items": [
             {
@@ -124,7 +199,7 @@ def events(
 
 @app.get("/v1/users")
 def users(
-    _: None = Depends(require_api_token),
+    session: dict = Depends(require_owner),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     status: str | None = Query(default=None),
@@ -140,16 +215,12 @@ def users(
             ORDER BY updated_at DESC
             LIMIT ? OFFSET ?
         """, (status, status, limit, offset)).fetchall()
-    return {
-        "items": [dict(row) for row in rows],
-        "limit": limit,
-        "offset": offset,
-    }
+    return {"items": [dict(row) for row in rows], "limit": limit, "offset": offset}
 
 
 def start_api_server() -> None:
-    if not API_TOKEN:
-        logger.warning("API_TOKEN is not set; management API is disabled.")
+    if not API_ENABLED:
+        logger.info("Management API disabled by API_ENABLED.")
         return
 
     def serve() -> None:

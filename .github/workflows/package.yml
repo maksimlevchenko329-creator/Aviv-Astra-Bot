@@ -19,12 +19,20 @@ jobs:
       - name: Validate Python sources
         run: python -m compileall -q .
       - name: Package bot
+        id: package
         run: |
-          zip -r Aviv-Astra-Bot-v2.12.45.zip . \
+          VERSION="$(sed -n 's/^PROJECT_VERSION = os.getenv("PROJECT_VERSION", "\([^"]*\)").*/\1/p' config.py)"
+          if [ -z "$VERSION" ]; then
+            echo "Could not read PROJECT_VERSION from config.py" >&2
+            exit 1
+          fi
+          ARCHIVE="Aviv-Astra-Bot-v${VERSION}.zip"
+          zip -r "$ARCHIVE" . \
             -x ".git/*" ".github/*" "data/*" ".env" "*/__pycache__/*" "*.pyc"
+          echo "archive=$ARCHIVE" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: Aviv-Astra-Bot-v2.12.45
-          path: Aviv-Astra-Bot-v2.12.45.zip
+          name: Aviv-Astra-Bot-${{ steps.package.outputs.archive }}
+          path: ${{ steps.package.outputs.archive }}
           if-no-files-found: error
           retention-days: 14

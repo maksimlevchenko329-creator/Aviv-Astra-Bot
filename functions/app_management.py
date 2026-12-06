@@ -202,6 +202,7 @@ def set_connection_enabled(connection_id: str, enabled: bool = Query(...), sessi
     return {"ok": True, "is_enabled": enabled}
 
 
+
 @router.post("/profile/photo/{connection_id}")
 async def upload_profile_photo(
     connection_id: str,
@@ -224,20 +225,8 @@ async def upload_profile_photo(
     photo = await request.body()
     if not photo or len(photo) > 10 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Размер фото должен быть от 1 байта до 10 МБ.")
+
     boundary = "AvivAstraPhotoBoundary"
-    body = (
-        f"--{boundary}\r\n"
-        f'Content-Disposition: form-data; name="business_connection_id"\r\n\r\n{connection_id}\r\n'
-        f"--{boundary}\r\n"
-        f'Content-Disposition: form-data; name="photo"; filename="profile.jpg"\r\n'
-        f"Content-Type: image/jpeg\r\n\r\n"
-    ).encode("utf-8") + photo + (
-        f"\r\n--{boundary}\r\n"
-        f'Content-Disposition: form-data; name="photo"; filename="profile.jpg"\r\n'
-        f"Content-Type: image/jpeg\r\n\r\n"
-    ).encode("utf-8")
-    # Telegram expects the InputProfilePhoto object as JSON in the photo field,
-    # and the binary upload under the attach:// reference.
     marker = b'{"type":"static","photo":"attach://profile_photo"}'
     body = (
         f"--{boundary}\r\n"
@@ -250,14 +239,15 @@ async def upload_profile_photo(
         f'Content-Disposition: form-data; name="profile_photo"; filename="profile.jpg"\r\n'
         f"Content-Type: image/jpeg\r\n\r\n"
     ).encode("utf-8") + photo + f"\r\n--{boundary}--\r\n".encode("utf-8")
-    request_obj = urllib.request.Request(
+
+    telegram_request = urllib.request.Request(
         f"https://api.telegram.org/bot{BOT_TOKEN}/setBusinessAccountProfilePhoto",
         data=body,
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request_obj, timeout=30) as response:
+        with urllib.request.urlopen(telegram_request, timeout=30) as response:
             result = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as error:
         try:
@@ -268,8 +258,9 @@ async def upload_profile_photo(
         raise HTTPException(status_code=502, detail=f"Telegram API unavailable: {error}") from error
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("description", "Telegram rejected the photo."))
+
     notify_owners(
-        "📱 <b>ФОТО ПРОФИЛЯ ОБНОВЛЕНО</b>\\n━━━━━━━━━━━━━━━━━━\\n"
+        "📱 <b>ФОТО ПРОФИЛЯ ОБНОВЛЕНО</b>\n━━━━━━━━━━━━━━━━━━\n"
         f"Аккаунт: <code>{row['owner_user_id']}</code>"
     )
     return {"ok": True}

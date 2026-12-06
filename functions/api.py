@@ -1,4 +1,5 @@
 import json
+import mimetypes
 import logging
 import os
 import threading
@@ -342,16 +343,20 @@ def message_media(
     try:
         payload = json.loads(row["current_json"] or "{}")
         media = None
-        for field in ("sticker", "photo"):
+        for field in ("photo", "sticker", "video", "animation", "document", "audio", "voice", "video_note"):
             value = payload.get(field)
             if field == "photo" and isinstance(value, list) and value:
-                media = max(value, key=lambda item: item.get("file_size", 0))
+                media = max(
+                    (item for item in value if isinstance(item, dict)),
+                    key=lambda item: item.get("file_size", 0),
+                    default=None,
+                )
             elif isinstance(value, dict):
                 media = value
             if media:
                 break
         if not media or not media.get("file_id"):
-            raise HTTPException(status_code=404, detail="У сообщения нет изображения или стикера.")
+            raise HTTPException(status_code=404, detail="У сообщения нет доступного вложения.")
         file_id = media["file_id"]
         request = urllib.request.Request(
             f"https://api.telegram.org/bot{BOT_TOKEN}/getFile?file_id={urllib.parse.quote(file_id)}"
@@ -365,8 +370,18 @@ def message_media(
         with urllib.request.urlopen(file_url, timeout=25) as response:
             content = response.read()
             content_type = response.headers.get("Content-Type", "application/octet-stream")
-        return Response(content=content, media_type=content_type,
-                        headers={"Cache-Control": "private, max-age=300"})
+        if not content_type or content_type == "application/octet-stream":
+            content_type = mimetypes.guess_type(file_path)[0] or "application/octet-stream"
+        filename = file_path.rsplit("/", 1)[-1] or f"aviv-{message_id}"
+        disposition_name = urllib.parse.quote(filename, safe="")
+        return Response(
+            content=content,
+            media_type=content_type,
+            headers={
+                "Cache-Control": "private, max-age=300",
+                "Content-Disposition": f"inline; filename*=UTF-8''{disposition_name}",
+            },
+        )
     except HTTPException:
         raise
     except Exception as error:

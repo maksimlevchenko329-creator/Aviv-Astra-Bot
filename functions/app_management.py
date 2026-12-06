@@ -99,6 +99,10 @@ def moderation_add(payload: ModerationEntry, session: dict = Depends(require_own
         raise HTTPException(status_code=422, detail="Для ПС необходимо указать срок в днях.")
     if payload.status != "pupi" and payload.days is not None:
         raise HTTPException(status_code=422, detail="Срок в днях используется только для ПС.")
+    with db() as conn:
+        previous = conn.execute("SELECT status, telegram_username FROM users WHERE user_id=?", (payload.telegram_id,)).fetchone()
+    old_status = previous["status"] if previous else "не зарегистрирован"
+    old_username = previous["telegram_username"] if previous else "не указан"
     ensure_user(payload.telegram_id, username, username)
     until = (datetime.now(timezone.utc) + timedelta(days=payload.days)).isoformat() if payload.status == "pupi" else None
     update_user(
@@ -109,8 +113,10 @@ def moderation_add(payload: ModerationEntry, session: dict = Depends(require_own
     log_moderation(payload.telegram_id, f"app_{payload.status}", payload.reason.strip())
     notify_owners(
         "📱 <b>ДЕЙСТВИЕ В AVIV ASTRA APP</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"Операция: <b>{payload.status}</b>\nПользователь: @{username}\n"
-        f"Telegram ID: <code>{payload.telegram_id}</code>\nПричина: {payload.reason.strip() or 'не указана'}"
+        f"Изменил: <b>Владелец через Aviv Astra</b>\nПользователь: @{username} (<code>{payload.telegram_id}</code>)\n"
+        f"Было: <b>{html.escape(old_status)}</b> · @{html.escape(old_username or 'не указан')}\n"
+        f"Стало: <b>{html.escape(payload.status)}</b> · @{html.escape(username)}\n"
+        f"Причина: {html.escape(payload.reason.strip() or 'не указана')}"
     )
     return {"ok": True, "telegram_id": payload.telegram_id, "username": username, "status": payload.status, "status_until": until}
 
@@ -118,14 +124,15 @@ def moderation_add(payload: ModerationEntry, session: dict = Depends(require_own
 @router.delete("/moderation/{telegram_id}")
 def moderation_remove(telegram_id: int, session: dict = Depends(require_owner)):
     with db() as conn:
-        row = conn.execute("SELECT user_id, telegram_username FROM users WHERE user_id=?", (telegram_id,)).fetchone()
+        row = conn.execute("SELECT user_id, telegram_username, status FROM users WHERE user_id=?", (telegram_id,)).fetchone()
     if not row:
         raise HTTPException(status_code=404, detail="Пользователь не найден.")
     update_user(telegram_id, status="unregistered", status_until=None, restriction_reason=None, registration_step=None)
     log_moderation(telegram_id, "app_restriction_removed")
     notify_owners(
         "📱 <b>ДЕЙСТВИЕ В AVIV ASTRA APP</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"Ограничение снято с пользователя <code>{telegram_id}</code>."
+        f"Изменил: <b>Владелец через Aviv Astra</b>\nПользователь: @{html.escape(row['telegram_username'] or 'не указан')} (<code>{telegram_id}</code>)\n"
+        f"Было: <b>{html.escape(row['status'])}</b>\nСтало: <b>unregistered</b>."
     )
     return {"ok": True}
 
@@ -269,6 +276,13 @@ def update_profile(payload: ProfileUpdate, session: dict = Depends(require_owner
 @router.patch("/connections/{connection_id}")
 def set_connection_enabled(connection_id: str, enabled: bool = Query(...), session: dict = Depends(require_owner)):
     with db() as conn:
+        previous = conn.execute(
+            "SELECT is_enabled, owner_user_id FROM business_connections WHERE connection_id=?", (connection_id,)
+        ).fetchone()
+        if not previous:
+            raise HTTPException(status_code=404, detail="Подключение не найдено.")
+        old_state = "включено" if previous["is_enabled"] else "выключено"
+        new_state = "включено" if enabled else "выключено"
         updated = conn.execute(
             "UPDATE business_connections SET is_enabled=?, updated_at=? WHERE connection_id=?",
             (int(enabled), now_iso(), connection_id),
@@ -277,7 +291,8 @@ def set_connection_enabled(connection_id: str, enabled: bool = Query(...), sessi
         raise HTTPException(status_code=404, detail="Подключение не найдено.")
     notify_owners(
         "📱 <b>НАСТРОЙКА СЕКРЕТАРЯ ИЗ ПРИЛОЖЕНИЯ</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"Подключение <code>{connection_id[:16]}</code>: {'включено' if enabled else 'выключено'}."
+        f"Изменил: <b>Владелец через Aviv Astra</b>\nПодключение владельца: <code>{previous['owner_user_id']}</code>\n"
+        f"Было: <b>{old_state}</b>\nСтало: <b>{new_state}</b>."
     )
     return {"ok": True, "is_enabled": enabled}
 
@@ -299,6 +314,9 @@ async def upload_profile_photo(
     rights = json.loads(row["rights_json"] or "{}")
     if not rights.get("can_edit_profile_photo"):
         raise HTTPException(status_code=403, detail="В Telegram не выдано право на изменение фото профиля.")
+    owner_chat = _business_call("getChat", {"chat_id": row["owner_user_id"]})
+    old_photo = owner_chat.get("photo") or {}
+    old_photo_exists = bool(old_photo.get("big_file_id") or old_photo.get("small_file_id"))
     content_type = (request.headers.get("content-type") or "").lower()
     if "image/jpeg" not in content_type and "image/jpg" not in content_type:
         raise HTTPException(status_code=415, detail="Отправь фотографию в формате JPEG.")
@@ -339,8 +357,13 @@ async def upload_profile_photo(
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("description", "Telegram rejected the photo."))
 
+    updated_chat = _business_call("getChat", {"chat_id": row["owner_user_id"]})
+    new_photo = updated_chat.get("photo") or {}
+    new_photo_exists = bool(new_photo.get("big_file_id") or new_photo.get("small_file_id"))
     notify_owners(
-        "📱 <b>ФОТО ПРОФИЛЯ ОБНОВЛЕНО</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"Аккаунт: <code>{row['owner_user_id']}</code>"
+        "📱 <b>ИЗМЕНЕНИЕ ФОТО ПРОФИЛЯ ИЗ ПРИЛОЖЕНИЯ</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"Изменил: <b>Владелец через Aviv Astra</b>\nПодключение владельца: <code>{row['owner_user_id']}</code>\n"
+        f"Было: <b>{'фото установлено' if old_photo_exists else 'фото отсутствовало'}</b>\n"
+        f"Стало: <b>{'фото установлено' if new_photo_exists else 'фото отсутствует'}</b>"
     )
     return {"ok": True}

@@ -39,6 +39,12 @@ class AppAuthTests(unittest.TestCase):
         with self.assertRaises(PermissionError):
             create_pairing_code(900000002)
 
+    def test_revoked_approval_invalidates_existing_app_session(self):
+        code = create_pairing_code(900000001)
+        token, _ = exchange_pairing_code(code, "Revocation test")
+        update_user(900000001, status="blacklisted")
+        self.assertIsNone(get_app_session(token))
+
 
 if __name__ == "__main__":
     unittest.main()

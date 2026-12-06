@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import time
 from datetime import datetime, timezone
@@ -16,7 +17,8 @@ from functions.admin import handle_admin_callback
 from functions.router import COMMANDS, handle_message, unknown_command
 from functions.user import handle_menu_callback
 from functions.logger import handle_update as handle_business_update
-from functions.api import start_api_server
+from functions.api import API_ENABLED, API_PORT, start_api_server
+from functions.tunnel import start_quick_tunnel, wait_for_public_url
 
 logging.basicConfig(
     level=LOG_LEVEL,
@@ -53,6 +55,7 @@ def format_uptime(seconds: float) -> str:
 async def notify_owners_online(app: Application) -> None:
     app.bot_data["started_monotonic"] = time.monotonic()
     started_at = datetime.now(timezone.utc).strftime("%d.%m.%Y %H:%M:%S UTC")
+    tunnel_url = await asyncio.to_thread(wait_for_public_url, 45.0)
     message = (
         f"🌌 <b>{APP_NAME}</b> <code>v{APP_VERSION}</code>\n"
         "━━━━━━━━━━━━━━━━━━\n"
@@ -60,6 +63,17 @@ async def notify_owners_online(app: Application) -> None:
         f"🕒 Время запуска: <code>{started_at}</code>\n"
         "⚙️ Режим: <code>Long Polling</code>"
     )
+    if tunnel_url:
+        message += (
+            "\n\n🔐 <b>HTTPS API готов</b>"
+            f"\n<code>{tunnel_url}</code>"
+            "\n<i>Адрес временный и может измениться после перезапуска.</i>"
+        )
+    else:
+        message += (
+            "\n\n⚠️ <b>HTTPS-туннель пока не готов.</b>"
+            "\nПроверь логи Kerit: cloudflared должен запуститься и получить trycloudflare.com URL."
+        )
     for owner_id in OWNER_USER_IDS:
         try:
             await app.bot.send_message(chat_id=owner_id, text=message)
@@ -79,6 +93,7 @@ def main():
 
     init_db()
     start_api_server()
+    start_quick_tunnel(API_PORT, API_ENABLED)
     app = (
         Application.builder()
         .token(BOT_TOKEN)

@@ -1,6 +1,6 @@
 # 🌌 Aviv Astra
 
-**Project version:** 2.13.49  
+**Project version:** 2.14.49  
 **Runtime:** Python 3.12 / python-telegram-bot 22.8  
 **Hosting target:** Kerit Cloud
 
@@ -14,14 +14,15 @@ Aviv Astra is a Telegram assistant with registration approval, access moderation
 4. Configure these environment variables in the hosting panel:
    - `BOT_TOKEN` - token from @BotFather.
    - `OWNER_USER_IDS` - comma-separated Telegram IDs of owners.
-   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `2.13.49`.
+   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `2.14.49`.
    - `DB_PATH` - optional SQLite path; default `data/aviv_astra.sqlite3`.
+   - `MEDIA_DIR` - optional permanent media archive directory; default `data/media`.
    - `LOG_LEVEL` - optional logging level; default `INFO`.
    - `API_ENABLED` - enable the management API; default `1`.
    - `API_HOST` - API bind address; default `0.0.0.0`.
    - `API_PORT` - API port; default `8000`; hosting `PORT` takes precedence.
    - `CLOUDFLARE_TUNNEL_ENABLED` - enable the HTTPS Quick Tunnel; default `1`.
-5. Keep the application directory and SQLite database on persistent storage.
+5. Keep both the SQLite database and `MEDIA_DIR` on persistent storage. Back up the entire `data/` directory; it contains the message archive and downloaded media.
 6. Start the bot and check its startup notification and hosting logs.
 
 Do not overwrite the live `.env` or database when replacing application files. The bot uses Telegram long polling; a Telegram webhook is not required.
@@ -83,7 +84,7 @@ Manually typed commands prefixed with `!` are also parsed. Telegram's command me
 
 Connect the bot using Telegram Settings → Account → Chat Automation. The bot owner must enable Secretary Mode in @BotFather. The Secretary processes only the connected-account updates Telegram delivers for selected chats and granted rights.
 
-The archive stores message text and metadata, edited versions, and deletion markers in SQLite. Telegram deletion updates do not identify who deleted a message. The bot does not keep permanent copies of Telegram media files; the app can retrieve supported media through the authenticated API while Telegram still makes the file available.
+The archive stores message text, metadata, edited versions, and deletion markers in SQLite. Media attachments are downloaded into `MEDIA_DIR` and indexed in the `media_files` table, including separate media versions after edits. Media files are retained indefinitely; there is no automatic expiry or cleanup. Keep the data directory on persistent storage and monitor available disk space. Telegram Bot API cloud downloads are subject to Telegram file-size limits; if a file cannot be downloaded, the failure is recorded in the bot log and that attachment is not yet in the permanent archive. Telegram deletion updates do not identify who deleted a message. Deleting a message in Telegram does not delete its archived copy.
 
 ## Project structure
 
@@ -103,4 +104,4 @@ The archive stores message text and metadata, edited versions, and deletion mark
 
 ## Security and data
 
-Never commit live `.env` files, bot tokens, or signing secrets. Restrict access to the SQLite database: it contains Telegram identifiers, registration details, and archived message content. Define and follow a retention period appropriate for the data you choose to archive.
+Never commit live `.env` files, bot tokens, or signing secrets. Restrict access to the SQLite database and `MEDIA_DIR`: they contain Telegram identifiers, registration details, message content, and potentially private attachments. Archived media is retained indefinitely until manually removed by the owner or the hosting storage is lost. Back up both the database and media directory together.

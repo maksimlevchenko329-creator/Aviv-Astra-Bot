@@ -24,7 +24,7 @@ jobs:
         run: python -m compileall -q .
 
       - name: Import smoke test
-        run: python -c "import main, functions.registration, functions.admin, functions.router, functions.logger, functions.app_auth; from functions.user import _home_keyboard; _home_keyboard(True)"
+        run: python -c "import main, functions.registration, functions.admin, functions.router, functions.logger, functions.app_auth, functions.tunnel; from functions.user import _home_keyboard; _home_keyboard(True)"
 
       - name: Unit tests
         run: python -m unittest discover -s tests -v
@@ -63,7 +63,7 @@ jobs:
               "functions/__init__.py", "functions/registration.py", "functions/admin.py",
               "functions/router.py", "functions/logger.py", "functions/database.py",
               "functions/access.py", "functions/user.py", "functions/api.py",
-              "functions/app_auth.py",
+              "functions/app_auth.py", "functions/tunnel.py",
           }
           missing = sorted(required - set(included))
           if missing:

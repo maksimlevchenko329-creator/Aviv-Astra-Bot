@@ -62,7 +62,7 @@ def auth_exchange(payload: PairingExchange):
         raise HTTPException(status_code=401, detail="Invalid, expired, or already used pairing code")
     token, account = result
     from functions.app_management import notify_owners
-    notify_owners("📱 <b>AVIV ASTRA APP ПРИВЯЗАНО</b>\\n━━━━━━━━━━━━━━━━━━\\nУстройство успешно авторизовано.\\nTelegram ID: <code>{}</code>\\nРоль: <b>{}</b>".format(account["user_id"], account["role"]))
+    notify_owners("📱 <b>AVIV ASTRA APP ПРИВЯЗАНО</b>\n━━━━━━━━━━━━━━━━━━\nУстройство успешно авторизовано.\nTelegram ID: <code>{}</code>\nРоль: <b>{}</b>".format(account["user_id"], account["role"]))
     return {
         "access_token": token,
         "token_type": "Bearer",

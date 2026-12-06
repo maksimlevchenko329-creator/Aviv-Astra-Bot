@@ -97,6 +97,25 @@ def init_db() -> None:
             UNIQUE (connection_id, chat_id, message_id, version_number),
             UNIQUE (update_id)
         );
+        CREATE TABLE IF NOT EXISTS app_pairing_codes (
+            code_hash TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            consumed_at TEXT
+        );
+        CREATE INDEX IF NOT EXISTS idx_app_pairing_user
+            ON app_pairing_codes(user_id, consumed_at);
+        CREATE TABLE IF NOT EXISTS app_sessions (
+            token_hash TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL,
+            device_name TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            expires_at TEXT NOT NULL,
+            last_used_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_app_sessions_user
+            ON app_sessions(user_id);
         CREATE INDEX IF NOT EXISTS idx_messages_chat
             ON messages(connection_id, chat_id, message_id);
         """)

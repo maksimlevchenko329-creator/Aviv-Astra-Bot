@@ -38,10 +38,10 @@ jobs:
           from pathlib import Path
           from zipfile import ZIP_DEFLATED, ZipFile
 
-          from config import APP_VERSION
+          from config import PROJECT_VERSION
 
           root = Path.cwd()
-          output = f"Aviv-Astra-v{APP_VERSION}.zip"
+          output = f"Aviv-Astra-v{PROJECT_VERSION}.zip"
           excluded_dirs = {".git", ".github", ".venv", "venv", "__pycache__"}
           excluded_names = {".env", output}
           included = []
@@ -87,7 +87,7 @@ jobs:
           Path(f"{output}.sha256").write_text(f"{digest}  {output}\n")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write(f"zip_name={output}\n")
-              out.write(f"artifact_name=Aviv-Astra-v{APP_VERSION}-verified-release\n")
+              out.write(f"artifact_name=Aviv-Astra-v{PROJECT_VERSION}-verified-release\n")
           print(f"SHA256: {digest}")
           PY
 

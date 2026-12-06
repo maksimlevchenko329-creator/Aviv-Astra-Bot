@@ -5,6 +5,7 @@ import urllib.error
 from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from config import BOT_TOKEN, OWNER_USER_IDS
@@ -54,6 +55,7 @@ def _business_call(method: str, payload: dict) -> None:
         raise HTTPException(status_code=502, detail=f"Telegram API unavailable: {error}") from error
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("description", "Telegram rejected the request."))
+    return result.get("result")
 
 
 class ModerationEntry(BaseModel):
@@ -141,27 +143,86 @@ def business_connections(session: dict = Depends(require_owner)):
     } for row in rows]}
 
 
+@router.get("/profile")
+def get_profile(connection_id: str = Query(min_length=1, max_length=256), session: dict = Depends(require_owner)):
+    with db() as conn:
+        row = conn.execute(
+            "SELECT connection_id, is_enabled, rights_json, owner_user_id, owner_chat_id "
+            "FROM business_connections WHERE connection_id=?", (connection_id,),
+        ).fetchone()
+    if not row or not row["is_enabled"]:
+        raise HTTPException(status_code=404, detail="Активное подключение секретаря не найдено.")
+    connection = _business_call("getBusinessConnection", {"business_connection_id": connection_id})
+    if not connection or not connection.get("is_enabled", False):
+        raise HTTPException(status_code=404, detail="Подключение Telegram больше не активно.")
+    user_chat_id = connection.get("user_chat_id") or row["owner_chat_id"]
+    chat = _business_call("getChat", {"chat_id": user_chat_id})
+    user = connection.get("user") or {}
+    photo = chat.get("photo") or {}
+    return {
+        "connection_id": connection_id,
+        "first_name": chat.get("first_name") or user.get("first_name", ""),
+        "last_name": chat.get("last_name") or user.get("last_name", ""),
+        "username": chat.get("username") or user.get("username", ""),
+        "bio": chat.get("bio", ""),
+        "photo_available": bool(photo.get("big_file_id") or photo.get("small_file_id")),
+        "rights": json.loads(row["rights_json"] or "{}"),
+        "owner_user_id": row["owner_user_id"],
+    }
+
+
+@router.get("/profile/photo/{connection_id}")
+def get_profile_photo(connection_id: str, session: dict = Depends(require_owner)):
+    with db() as conn:
+        row = conn.execute(
+            "SELECT connection_id, is_enabled, owner_chat_id FROM business_connections WHERE connection_id=?",
+            (connection_id,),
+        ).fetchone()
+    if not row or not row["is_enabled"]:
+        raise HTTPException(status_code=404, detail="Активное подключение секретаря не найдено.")
+    connection = _business_call("getBusinessConnection", {"business_connection_id": connection_id})
+    user_chat_id = (connection or {}).get("user_chat_id") or row["owner_chat_id"]
+    chat = _business_call("getChat", {"chat_id": user_chat_id})
+    photo = chat.get("photo") or {}
+    file_id = photo.get("big_file_id") or photo.get("small_file_id")
+    if not file_id:
+        raise HTTPException(status_code=404, detail="У профиля пока нет фотографии.")
+    file_info = _business_call("getFile", {"file_id": file_id})
+    file_path = (file_info or {}).get("file_path")
+    if not file_path:
+        raise HTTPException(status_code=502, detail="Telegram не вернул путь к фотографии.")
+    try:
+        with urllib.request.urlopen(f"https://api.telegram.org/file/bot{BOT_TOKEN}/{file_path}", timeout=20) as image_response:
+            image_bytes = image_response.read()
+    except Exception as error:
+        logger.exception("Could not download Telegram profile photo.")
+        raise HTTPException(status_code=502, detail="Не удалось загрузить фото профиля из Telegram.") from error
+    return Response(content=image_bytes, media_type="image/jpeg", headers={"Cache-Control": "no-store"})
+
+
 @router.patch("/profile")
 def update_profile(payload: ProfileUpdate, session: dict = Depends(require_owner)):
     with db() as conn:
         row = conn.execute(
-            "SELECT connection_id, is_enabled, rights_json, owner_user_id FROM business_connections WHERE connection_id=?",
+            "SELECT connection_id, is_enabled, rights_json, owner_user_id, owner_chat_id FROM business_connections WHERE connection_id=?","
             (payload.connection_id,),
         ).fetchone()
     if not row or not row["is_enabled"]:
         raise HTTPException(status_code=404, detail="Активное подключение Секретаря не найдено.")
     rights = json.loads(row["rights_json"] or "{}")
     changed = []
-    if payload.first_name is not None:
-        if not payload.first_name.strip() or not rights.get("can_edit_name"):
-            raise HTTPException(status_code=403, detail="Нет права на изменение имени или имя пустое.")
+    if payload.first_name is not None or payload.last_name is not None:
+        if not rights.get("can_edit_name"):
+            raise HTTPException(status_code=403, detail="Нет права на изменение имени.")
+        current_chat = _business_call("getChat", {"chat_id": row["owner_chat_id"]})
+        first_name = (payload.first_name if payload.first_name is not None else current_chat.get("first_name", "")).strip()
+        last_name = (payload.last_name if payload.last_name is not None else current_chat.get("last_name", "")).strip()
+        if not first_name:
+            raise HTTPException(status_code=422, detail="Имя не может быть пустым.")
         _business_call("setBusinessAccountName", {
-            "business_connection_id": payload.connection_id, "first_name": payload.first_name.strip(),
-            "last_name": (payload.last_name or "").strip(),
+            "business_connection_id": payload.connection_id, "first_name": first_name, "last_name": last_name,
         })
         changed.append("имя")
-    elif payload.last_name is not None:
-        raise HTTPException(status_code=422, detail="Для фамилии необходимо передать имя.")
     if payload.username is not None:
         if not rights.get("can_edit_username"):
             raise HTTPException(status_code=403, detail="Секретарю не выдано право менять username.")

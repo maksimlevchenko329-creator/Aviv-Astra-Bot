@@ -144,40 +144,54 @@ def events(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
     kind: str | None = Query(default=None, pattern="^(message|edit|delete)$"),
+    chat_id: int | None = Query(default=None),
+    search: str | None = Query(default=None, max_length=200),
 ):
     owner = session["role"] == "owner"
     user_id = session["user_id"]
     with db() as conn:
         rows = conn.execute("""
             SELECT event_kind, connection_id, chat_id, message_id, sender_id,
-                   sender_username, sender_name, message_text, version_number, created_at
+                   sender_username, sender_name, message_text, version_number, created_at, original_text, chat_username
             FROM (
                 SELECT 'message' AS event_kind, v.connection_id, v.chat_id, v.message_id,
                        m.sender_id, m.sender_username, m.sender_name,
-                       v.message_text, v.version_number, v.recorded_at AS created_at
+                       v.message_text, v.version_number, v.recorded_at AS created_at,
+                       NULL AS original_text, m.chat_username
                 FROM message_versions v
                 JOIN messages m USING(connection_id, chat_id, message_id)
-                WHERE v.version_number = 1
+                JOIN business_connections bc ON bc.connection_id=v.connection_id
+                WHERE v.version_number = 1 AND m.sender_id != bc.owner_user_id
                 UNION ALL
                 SELECT 'edit', v.connection_id, v.chat_id, v.message_id,
                        m.sender_id, m.sender_username, m.sender_name,
-                       v.message_text, v.version_number, v.recorded_at
+                       v.message_text, v.version_number, v.recorded_at,
+                       (SELECT old.message_text FROM message_versions old
+                        WHERE old.connection_id=v.connection_id AND old.chat_id=v.chat_id
+                          AND old.message_id=v.message_id AND old.version_number=v.version_number-1) AS original_text,
+                       m.chat_username
                 FROM message_versions v
                 JOIN messages m USING(connection_id, chat_id, message_id)
-                WHERE v.version_number > 1
+                JOIN business_connections bc ON bc.connection_id=v.connection_id
+                WHERE v.version_number > 1 AND m.sender_id != bc.owner_user_id
                 UNION ALL
                 SELECT 'delete', connection_id, chat_id, message_id,
                        sender_id, sender_username, sender_name,
-                       current_text, version_count, updated_at
-                FROM messages WHERE is_deleted = 1
+                       current_text, version_count, updated_at,
+                       NULL AS original_text, chat_username
+                FROM messages m JOIN business_connections bc ON bc.connection_id=m.connection_id
+                WHERE is_deleted = 1 AND m.sender_id != bc.owner_user_id
             ) AS events
             WHERE (? IS NULL OR event_kind = ?)
+              AND (? IS NULL OR chat_id = ?)
+              AND (? IS NULL OR LOWER(COALESCE(message_text,'')) LIKE '%' || LOWER(?) || '%'
+                   OR LOWER(COALESCE(sender_username,'')) LIKE '%' || LOWER(?) || '%')
               AND (? = 1 OR connection_id IN (
                   SELECT connection_id FROM business_connections WHERE owner_user_id=?
               ))
             ORDER BY created_at DESC
             LIMIT ? OFFSET ?
-        """, (kind, kind, int(owner), user_id, limit, offset)).fetchall()
+        """, (kind, kind, chat_id, chat_id, search, search, search, int(owner), user_id, limit, offset)).fetchall()
     return {
         "items": [
             {
@@ -191,12 +205,70 @@ def events(
                 "text": row["message_text"],
                 "version": row["version_number"],
                 "created_at": row["created_at"],
+                "original_text": row["original_text"],
+                "chat_username": row["chat_username"],
             }
             for row in rows
         ],
         "limit": limit,
         "offset": offset,
     }
+
+
+@app.get("/v1/conversations")
+def conversations(session: dict = Depends(current_session)):
+    user_id = session["user_id"]
+    owner = session["role"] == "owner"
+    with db() as conn:
+        rows = conn.execute("""
+            SELECT m.connection_id, m.chat_id,
+                   MAX(m.chat_username) AS chat_username,
+                   MAX(CASE WHEN m.sender_id != bc.owner_user_id THEN m.sender_username END) AS peer_username,
+                   MAX(CASE WHEN m.sender_id != bc.owner_user_id THEN m.sender_name END) AS peer_name,
+                   COUNT(*) AS message_count, MAX(m.updated_at) AS last_activity
+            FROM messages m JOIN business_connections bc ON bc.connection_id=m.connection_id
+            WHERE (?=1 OR bc.owner_user_id=?)
+            GROUP BY m.connection_id, m.chat_id ORDER BY last_activity DESC
+        """, (int(owner), user_id)).fetchall()
+    return {"items": [{
+        "connection_id": r["connection_id"], "chat_id": r["chat_id"],
+        "username": r["peer_username"] or r["chat_username"], "name": r["peer_name"],
+        "message_count": r["message_count"], "last_activity": r["last_activity"]
+    } for r in rows]}
+
+
+@app.get("/v1/conversations/{connection_id}/{chat_id}")
+def conversation_messages(
+    connection_id: str, chat_id: int, session: dict = Depends(current_session),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+    search: str | None = Query(default=None, max_length=200),
+):
+    with db() as conn:
+        connection = conn.execute(
+            "SELECT owner_user_id FROM business_connections WHERE connection_id=?", (connection_id,)
+        ).fetchone()
+        if not connection or (session["role"] != "owner" and connection["owner_user_id"] != session["user_id"]):
+            raise HTTPException(status_code=404, detail="Переписка не найдена.")
+        rows = conn.execute("""
+            SELECT m.*, bc.owner_user_id,
+                   (SELECT v.message_text FROM message_versions v
+                    WHERE v.connection_id=m.connection_id AND v.chat_id=m.chat_id
+                      AND v.message_id=m.message_id AND v.version_number=1) AS original_text
+            FROM messages m JOIN business_connections bc USING(connection_id)
+            WHERE m.connection_id=? AND m.chat_id=?
+              AND (? IS NULL OR LOWER(COALESCE(m.current_text,'')) LIKE '%' || LOWER(?) || '%')
+            ORDER BY m.message_id ASC LIMIT ? OFFSET ?
+        """, (connection_id, chat_id, search, search, limit, offset)).fetchall()
+    return {"items": [{
+        "message_id": r["message_id"], "sender_id": r["sender_id"],
+        "sender_username": r["sender_username"], "sender_name": r["sender_name"],
+        "is_owner": r["sender_id"] == r["owner_user_id"],
+        "text": r["current_text"], "original_text": r["original_text"],
+        "type": r["message_type"], "is_deleted": bool(r["is_deleted"]),
+        "created_at": r["created_at"], "updated_at": r["updated_at"],
+        "message": json.loads(r["current_json"])
+    } for r in rows], "limit": limit, "offset": offset}
 
 
 @app.get("/v1/users")

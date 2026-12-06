@@ -30,9 +30,10 @@ def _save_message(connection_id, message, update_id, edited=False):
     now = now_iso()
     with db() as conn:
         row = conn.execute(
-            "SELECT version_count, current_json FROM messages WHERE connection_id=? AND chat_id=? AND message_id=?",
+            "SELECT version_count, current_json, current_text FROM messages WHERE connection_id=? AND chat_id=? AND message_id=?",
             (connection_id, message.chat_id, message.message_id)
         ).fetchone()
+        previous_text = None
         if row is None:
             version = 1
             conn.execute("""
@@ -46,7 +47,8 @@ def _save_message(connection_id, message, update_id, edited=False):
                   snapshot, now, now))
         else:
             if not edited or row["current_json"] == snapshot:
-                return int(row["version_count"]), False
+                return int(row["version_count"]), False, row["current_text"]
+            previous_text = row["current_text"]
             version = int(row["version_count"]) + 1
             conn.execute("""
                 UPDATE messages SET current_text=?,current_json=?,version_count=?,
@@ -58,7 +60,7 @@ def _save_message(connection_id, message, update_id, edited=False):
             version_number,update_id,message_json,message_text,message_type,recorded_at)
             VALUES(?,?,?,?,?,?,?,?,?)
         """, (connection_id,message.chat_id,message.message_id,version,update_id,snapshot,body,kind,now))
-        return version, True
+        return version, True, previous_text
 
 
 def _connection(connection_id):
@@ -99,14 +101,21 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         if not row or not row["is_enabled"] or not can_use_secretary(row["owner_user_id"]):
             return
         edited = update.edited_business_message is not None
-        version, changed = _save_message(connection_id, message, update.update_id, edited)
+        version, changed, previous_text = _save_message(connection_id, message, update.update_id, edited)
         if edited and changed:
+            actor = message.from_user.full_name if message.from_user else "Неизвестный отправитель"
+            actor_username = f" (@{message.from_user.username})" if message.from_user and message.from_user.username else ""
+            chat_label = f"@{message.chat.username}" if message.chat.username else (message.chat.full_name or str(message.chat_id))
+            before = previous_text or "[медиа или сообщение без текста]"
+            after = message.text or message.caption or "[медиа или сообщение без текста]"
             await _notify_owner(context, connection_id,
-                f"✏️ <b>СООБЩЕНИЕ ИЗМЕНЕНО</b>\n━━━━━━━━━━━━━━━━━━\n"
-                f"💬 Чат ID: <code>{message.chat_id}</code>\n"
-                f"↩️ Предыдущая версия: <b>{version - 1}</b>\n"
-                f"🆕 Новая версия: <b>{version}</b>\n\n"
-                f"<blockquote>{html.escape((message.text or message.caption or '[медиа]')[:2500])}</blockquote>")
+                f"✏️ <b>СООБЩЕНИЕ ИЗМЕНЕНО</b>\\n━━━━━━━━━━━━━━━━━━\\n"
+                f"💬 Чат: <b>{html.escape(chat_label)}</b> (<code>{message.chat_id}</code>)\\n"
+                f"👤 Изменил: <b>{html.escape(actor)}</b>{html.escape(actor_username)}\\n"
+                f"🕒 Время: <code>{datetime.now(timezone.utc).strftime('%d.%m.%Y %H:%M:%S UTC')}</code>\\n"
+                f"↩️ <b>Было:</b>\\n<blockquote>{html.escape(before[:2500])}</blockquote>\\n"
+                f"🆕 <b>Стало:</b>\\n<blockquote>{html.escape(after[:2500])}</blockquote>")
+
         return
 
     deleted = update.deleted_business_messages
@@ -132,8 +141,13 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                         WHERE connection_id=? AND chat_id=? AND message_id=?
                     """, (now_iso(),deleted.business_connection_id,deleted.chat.id,message_id))
             text = saved["current_text"] if saved and saved["current_text"] else "[медиа или сообщение без текста]"
+            sender_name = (saved["sender_name"] if saved else None) or "Неизвестный отправитель"
+            sender_username = f" (@{saved['sender_username']})" if saved and saved["sender_username"] else ""
+            chat_label = f"@{deleted.chat.username}" if deleted.chat.username else (deleted.chat.full_name or str(deleted.chat.id))
             await _notify_owner(context, deleted.business_connection_id,
-                f"🗑 <b>СООБЩЕНИЕ УДАЛЕНО</b>\n━━━━━━━━━━━━━━━━━━\n"
-                f"💬 Чат ID: <code>{deleted.chat.id}</code>\n"
-                f"🆔 ID сообщения: <code>{message_id}</code>\n\n"
-                f"<blockquote>{html.escape(text[:2500])}</blockquote>")
+                f"🗑 <b>СООБЩЕНИЕ УДАЛЕНО</b>\\n━━━━━━━━━━━━━━━━━━\\n"
+                f"💬 Чат: <b>{html.escape(chat_label)}</b> (<code>{deleted.chat.id}</code>)\\n"
+                f"👤 Автор: <b>{html.escape(sender_name)}</b>{html.escape(sender_username)}\\n"
+                f"🕒 Время фиксации: <code>{datetime.now(timezone.utc).strftime('%d.%m.%Y %H:%M:%S UTC')}</code>\\n"
+                f"🆔 ID сообщения: <code>{message_id}</code>\\n\\n"
+                f"<b>Содержание:</b>\\n<blockquote>{html.escape(text[:2500])}</blockquote>")

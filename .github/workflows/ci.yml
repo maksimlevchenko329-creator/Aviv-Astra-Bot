@@ -81,7 +81,7 @@ jobs:
               if any(name.startswith("Aviv-Astra/") for name in names):
                   raise SystemExit("Unexpected wrapper directory inside ZIP")
               print(f"Verified {len(names)} root-relative ZIP entries")
-              print("\\n".join(sorted(names)))
+              print("\n".join(sorted(names)))
 
           digest = hashlib.sha256(Path(output).read_bytes()).hexdigest()
           Path(f"{output}.sha256").write_text(f"{digest}  {output}\\n")
@@ -94,7 +94,7 @@ jobs:
       - name: Upload verified release ZIP
         uses: actions/upload-artifact@v4
         with:
-          name: Aviv-Astra-${{ steps.package.outputs.artifact_name }}
+          name: ${{ steps.package.outputs.artifact_name }}
           path: |
             Aviv-Astra-v*.zip
             Aviv-Astra-v*.zip.sha256

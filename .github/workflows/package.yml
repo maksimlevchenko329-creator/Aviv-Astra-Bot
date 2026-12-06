@@ -1,0 +1,30 @@
+name: Bot ZIP
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Validate Python sources
+        run: python -m compileall -q .
+      - name: Package bot
+        run: |
+          zip -r Aviv-Astra-Bot-v2.10.36.zip . \
+            -x ".git/*" ".github/*" "data/*" ".env" "*/__pycache__/*" "*.pyc"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aviv-Astra-Bot-v2.10.36
+          path: Aviv-Astra-Bot-v2.10.36.zip
+          if-no-files-found: error
+          retention-days: 14

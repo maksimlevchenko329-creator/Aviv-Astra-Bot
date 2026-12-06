@@ -167,7 +167,8 @@ def events(
                        v.version_number AS version_number,
                        v.recorded_at AS created_at,
                        NULL AS original_text,
-                       m.chat_username AS chat_username
+                       m.chat_username AS chat_username,
+                       m.message_type AS media_type
                 FROM message_versions AS v
                 JOIN messages AS m
                   ON m.connection_id = v.connection_id
@@ -196,7 +197,8 @@ def events(
                            AND old.chat_id = v.chat_id
                            AND old.message_id = v.message_id
                            AND old.version_number = v.version_number - 1) AS original_text,
-                       m.chat_username AS chat_username
+                       m.chat_username AS chat_username,
+                       m.message_type AS media_type
                 FROM message_versions AS v
                 JOIN messages AS m
                   ON m.connection_id = v.connection_id
@@ -220,7 +222,8 @@ def events(
                        m.version_count AS version_number,
                        m.updated_at AS created_at,
                        NULL AS original_text,
-                       m.chat_username AS chat_username
+                       m.chat_username AS chat_username,
+                       m.message_type AS media_type
                 FROM messages AS m
                 JOIN business_connections AS bc
                   ON bc.connection_id = m.connection_id
@@ -229,7 +232,7 @@ def events(
             )
             SELECT e.event_kind, e.connection_id, e.chat_id, e.message_id,
                    e.sender_id, e.sender_username, e.sender_name, e.message_text,
-                   e.version_number, e.created_at, e.original_text, e.chat_username
+                   e.version_number, e.created_at, e.original_text, e.chat_username, e.media_type
               FROM event_rows AS e
              WHERE (? IS NULL OR e.event_kind = ?)
                AND (? IS NULL OR e.chat_id = ?)
@@ -257,7 +260,7 @@ def events(
                 "version": row["version_number"],
                 "created_at": row["created_at"],
                 "original_text": row["original_text"],
-                "chat_username": row["chat_username"],
+                "chat_username": row["chat_username"],\n                "media_type": row["media_type"],
             }
             for row in rows
         ],

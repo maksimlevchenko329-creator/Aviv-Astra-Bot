@@ -204,7 +204,7 @@ def get_profile_photo(connection_id: str, session: dict = Depends(require_owner)
 def update_profile(payload: ProfileUpdate, session: dict = Depends(require_owner)):
     with db() as conn:
         row = conn.execute(
-            "SELECT connection_id, is_enabled, rights_json, owner_user_id, owner_chat_id FROM business_connections WHERE connection_id=?","
+            "SELECT connection_id, is_enabled, rights_json, owner_user_id, owner_chat_id FROM business_connections WHERE connection_id=?",
             (payload.connection_id,),
         ).fetchone()
     if not row or not row["is_enabled"]:

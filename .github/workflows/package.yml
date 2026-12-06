@@ -28,7 +28,7 @@ jobs:
           fi
           ARCHIVE="Aviv-Astra-Bot-v${VERSION}.zip"
           zip -r "$ARCHIVE" . \
-            -x ".git/*" ".github/*" "data/*" ".env" "*/__pycache__/*" "*.pyc"
+            -x ".git/*" ".github/*" "data/*" ".env" "*/__pycache__/*" "*.pyc" "$ARCHIVE"
           echo "archive=$ARCHIVE" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:

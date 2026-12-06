@@ -48,12 +48,6 @@ def _settings_keyboard():
     ])
 
 
-def _connect_keyboard():
-    return InlineKeyboardMarkup([
-        [_button("⬅️ Главное меню", "home", "primary")],
-    ])
-
-
 def _home_text():
     return (
         f"🌌 <b>{html.escape(APP_NAME)}</b> <code>v{html.escape(APP_VERSION)}</code>\n"
@@ -157,7 +151,7 @@ async def _view(action: str, user, context):
             f"🧾 Версий: <b>{versions}</b>"
         )
         return text, _back_keyboard(owner), None
-    if action == "settings":
+    if action in {"settings", "connect"}:
         text = (
             "⚙️ <b>НАСТРОЙКИ AVIV ASTRA</b>\n━━━━━━━━━━━━━━━━━━\n"
             "Подключение Aviv Astra к аккаунту выполняется в разделе Business Bots Telegram.\n\n"
@@ -169,17 +163,6 @@ async def _view(action: str, user, context):
             "Повторять её при каждом подключении аккаунта не нужно."
         )
         return text, _settings_keyboard(), None
-    if action == "connect":
-        text = (
-            "🔗 <b>ПОДКЛЮЧЕНИЕ К АККАУНТУ</b>\n━━━━━━━━━━━━━━━━━━\n"
-            "Секретарь получает события сообщений из выбранных чатов через Telegram Business Bots.\n\n"
-            "<b>Первичная настройка бота:</b> владелец включает Secretary Mode для Aviv Astra в @BotFather один раз.\n\n"
-            "<b>Подключение аккаунта:</b> открой Telegram → Настройки → Telegram Business → Боты, "
-            "добавь <b>@AvivAstra_bot</b> и выбери нужные чаты и разрешения.\n\n"
-            "После подключения новые сообщения, их редакции и удаления будут поступать в журнал Секретаря. "
-            "Повторно включать Secretary Mode не требуется."
-        )
-        return text, _connect_keyboard(), None
     if action == "connections":
         if not owner:
             return "⛔ <b>Раздел доступен только владельцу.</b>", _back_keyboard(owner), None

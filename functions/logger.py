@@ -75,6 +75,47 @@ async def _notify_owner(context, connection_id, text):
         await context.bot.send_message(chat_id=row["owner_chat_id"], text=text, parse_mode=ParseMode.HTML)
 
 
+def _media_file_id(message_data):
+    if not isinstance(message_data, dict):
+        return None, None
+    for field in ("sticker", "animation", "video", "document", "audio", "voice", "video_note"):
+        item = message_data.get(field)
+        if isinstance(item, dict) and item.get("file_id"):
+            return field, item["file_id"]
+    photos = message_data.get("photo")
+    if isinstance(photos, list) and photos:
+        photo = max((p for p in photos if isinstance(p, dict)),
+                    key=lambda p: p.get("file_size", 0), default=None)
+        if photo and photo.get("file_id"):
+            return "photo", photo["file_id"]
+    return None, None
+
+
+async def _send_deleted_media(context, owner_chat_id, saved):
+    if not saved:
+        return
+    try:
+        payload = json.loads(saved["current_json"] or "{}")
+        kind, file_id = _media_file_id(payload)
+        if not file_id:
+            return
+        senders = {
+            "photo": context.bot.send_photo,
+            "video": context.bot.send_video,
+            "animation": context.bot.send_animation,
+            "document": context.bot.send_document,
+            "audio": context.bot.send_audio,
+            "voice": context.bot.send_voice,
+            "video_note": context.bot.send_video_note,
+            "sticker": context.bot.send_sticker,
+        }
+        sender = senders.get(kind)
+        if sender:
+            await sender(chat_id=owner_chat_id, **{kind: file_id})
+    except Exception:
+        logger.exception("Could not resend archived deleted media to owner_chat_id=%s", owner_chat_id)
+
+
 async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.business_connection:
         connection = update.business_connection
@@ -152,3 +193,4 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 f"🕒 Время фиксации: <code>{datetime.now(timezone.utc).strftime('%d.%m.%Y %H:%M:%S UTC')}</code>\n"
                 f"🆔 ID сообщения: <code>{message_id}</code>\n\n"
                 f"<b>Содержание:</b>\n<blockquote>{html.escape(text[:2500])}</blockquote>")
+            await _send_deleted_media(context, row["owner_chat_id"], saved)

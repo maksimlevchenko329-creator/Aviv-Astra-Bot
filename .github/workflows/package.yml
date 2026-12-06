@@ -32,7 +32,7 @@ jobs:
           echo "archive=$ARCHIVE" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
-          name: Aviv-Astra-Bot-${{ steps.package.outputs.archive }}
+          name: ${{ steps.package.outputs.archive }}
           path: ${{ steps.package.outputs.archive }}
           if-no-files-found: error
           retention-days: 14

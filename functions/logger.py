@@ -4,6 +4,7 @@ import html
 from datetime import datetime, timezone
 
 from telegram import Update
+from telegram.constants import ParseMode
 from telegram.ext import ContextTypes
 
 from functions.access import can_use_secretary
@@ -71,7 +72,7 @@ def _connection(connection_id):
 async def _notify_owner(context, connection_id, text):
     row = _connection(connection_id)
     if row and row["is_enabled"]:
-        await context.bot.send_message(chat_id=row["owner_chat_id"], text=text)
+        await context.bot.send_message(chat_id=row["owner_chat_id"], text=text, parse_mode=ParseMode.HTML)
 
 
 async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -91,7 +92,7 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
             """, (connection.id,connection.user.id,connection.user_chat_id,
                   int(connection.is_enabled),json.dumps(rights),now_iso()))
         if connection.is_enabled:
-            await context.bot.send_message(connection.user_chat_id, "🌌 <b>AVIV ASTRA ПОДКЛЮЧЁН</b>\n━━━━━━━━━━━━━━━━━━\n🗂 Секретарь активен и готов фиксировать события автоматизации чатов Telegram.")
+            await context.bot.send_message(connection.user_chat_id, "🌌 <b>AVIV ASTRA ПОДКЛЮЧЁН</b>\n━━━━━━━━━━━━━━━━━━\n🗂 Секретарь активен и готов фиксировать события автоматизации чатов Telegram.", parse_mode=ParseMode.HTML)
         return
 
     message = update.business_message or update.edited_business_message

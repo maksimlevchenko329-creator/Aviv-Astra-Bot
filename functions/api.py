@@ -152,47 +152,93 @@ def events(
     user_id = session["user_id"]
     with db() as conn:
         rows = conn.execute("""
-            SELECT event_kind, connection_id, chat_id, message_id, sender_id,
-                   sender_username, sender_name, message_text, version_number, created_at, original_text, chat_username
-            FROM (
-                SELECT 'message' AS event_kind, v.connection_id, v.chat_id, v.message_id,
-                       m.sender_id, m.sender_username, m.sender_name,
-                       v.message_text, v.version_number, v.recorded_at AS created_at,
-                       NULL AS original_text, m.chat_username
-                FROM message_versions v
-                JOIN messages m USING(connection_id, chat_id, message_id)
-                JOIN business_connections bc ON bc.connection_id=v.connection_id
-                WHERE v.version_number = 1 AND m.sender_id != bc.owner_user_id
+            WITH event_rows AS (
+                SELECT 'message' AS event_kind,
+                       v.connection_id AS connection_id,
+                       v.chat_id AS chat_id,
+                       v.message_id AS message_id,
+                       m.sender_id AS sender_id,
+                       m.sender_username AS sender_username,
+                       m.sender_name AS sender_name,
+                       v.message_text AS message_text,
+                       v.version_number AS version_number,
+                       v.recorded_at AS created_at,
+                       NULL AS original_text,
+                       m.chat_username AS chat_username
+                FROM message_versions AS v
+                JOIN messages AS m
+                  ON m.connection_id = v.connection_id
+                 AND m.chat_id = v.chat_id
+                 AND m.message_id = v.message_id
+                JOIN business_connections AS bc
+                  ON bc.connection_id = v.connection_id
+                WHERE v.version_number = 1
+                  AND m.sender_id != bc.owner_user_id
+
                 UNION ALL
-                SELECT 'edit', v.connection_id, v.chat_id, v.message_id,
-                       m.sender_id, m.sender_username, m.sender_name,
-                       v.message_text, v.version_number, v.recorded_at,
-                       (SELECT old.message_text FROM message_versions old
-                        WHERE old.connection_id=v.connection_id AND old.chat_id=v.chat_id
-                          AND old.message_id=v.message_id AND old.version_number=v.version_number-1) AS original_text,
-                       m.chat_username
-                FROM message_versions v
-                JOIN messages m USING(connection_id, chat_id, message_id)
-                JOIN business_connections bc ON bc.connection_id=v.connection_id
-                WHERE v.version_number > 1 AND m.sender_id != bc.owner_user_id
+
+                SELECT 'edit' AS event_kind,
+                       v.connection_id AS connection_id,
+                       v.chat_id AS chat_id,
+                       v.message_id AS message_id,
+                       m.sender_id AS sender_id,
+                       m.sender_username AS sender_username,
+                       m.sender_name AS sender_name,
+                       v.message_text AS message_text,
+                       v.version_number AS version_number,
+                       v.recorded_at AS created_at,
+                       (SELECT old.message_text
+                          FROM message_versions AS old
+                         WHERE old.connection_id = v.connection_id
+                           AND old.chat_id = v.chat_id
+                           AND old.message_id = v.message_id
+                           AND old.version_number = v.version_number - 1) AS original_text,
+                       m.chat_username AS chat_username
+                FROM message_versions AS v
+                JOIN messages AS m
+                  ON m.connection_id = v.connection_id
+                 AND m.chat_id = v.chat_id
+                 AND m.message_id = v.message_id
+                JOIN business_connections AS bc
+                  ON bc.connection_id = v.connection_id
+                WHERE v.version_number > 1
+                  AND m.sender_id != bc.owner_user_id
+
                 UNION ALL
-                SELECT 'delete', m.connection_id, m.chat_id, m.message_id,
-                       m.sender_id, m.sender_username, m.sender_name,
-                       m.current_text, m.version_count, m.updated_at,
-                       NULL AS original_text, m.chat_username
+
+                SELECT 'delete' AS event_kind,
+                       m.connection_id AS connection_id,
+                       m.chat_id AS chat_id,
+                       m.message_id AS message_id,
+                       m.sender_id AS sender_id,
+                       m.sender_username AS sender_username,
+                       m.sender_name AS sender_name,
+                       m.current_text AS message_text,
+                       m.version_count AS version_number,
+                       m.updated_at AS created_at,
+                       NULL AS original_text,
+                       m.chat_username AS chat_username
                 FROM messages AS m
-                JOIN business_connections AS bc ON bc.connection_id=m.connection_id
-                WHERE m.is_deleted = 1 AND m.sender_id != bc.owner_user_id
-            ) AS events
-            WHERE (? IS NULL OR event_kind = ?)
-              AND (? IS NULL OR chat_id = ?)
-              AND (? IS NULL OR LOWER(COALESCE(message_text,'')) LIKE '%' || LOWER(?) || '%'
-                   OR LOWER(COALESCE(sender_username,'')) LIKE '%' || LOWER(?) || '%')
-              AND (? = 1 OR connection_id IN (
-                  SELECT connection_id FROM business_connections WHERE owner_user_id=?
-              ))
-            ORDER BY created_at DESC
-            LIMIT ? OFFSET ?
+                JOIN business_connections AS bc
+                  ON bc.connection_id = m.connection_id
+                WHERE m.is_deleted = 1
+                  AND m.sender_id != bc.owner_user_id
+            )
+            SELECT e.event_kind, e.connection_id, e.chat_id, e.message_id,
+                   e.sender_id, e.sender_username, e.sender_name, e.message_text,
+                   e.version_number, e.created_at, e.original_text, e.chat_username
+              FROM event_rows AS e
+             WHERE (? IS NULL OR e.event_kind = ?)
+               AND (? IS NULL OR e.chat_id = ?)
+               AND (? IS NULL OR LOWER(COALESCE(e.message_text,'')) LIKE '%' || LOWER(?) || '%'
+                    OR LOWER(COALESCE(e.sender_username,'')) LIKE '%' || LOWER(?) || '%')
+               AND (? = 1 OR e.connection_id IN (
+                   SELECT bc2.connection_id
+                     FROM business_connections AS bc2
+                    WHERE bc2.owner_user_id = ?
+               ))
+             ORDER BY e.created_at DESC
+             LIMIT ? OFFSET ?
         """, (kind, kind, chat_id, chat_id, search, search, search, int(owner), user_id, limit, offset)).fetchall()
     return {
         "items": [

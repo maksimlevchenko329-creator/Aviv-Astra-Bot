@@ -16,7 +16,7 @@ Aviv Astra is a Telegram assistant with registration approval, access moderation
    - `OWNER_USER_IDS` - comma-separated Telegram IDs of owners.
    - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `2.14.49`.
    - `DB_PATH` - optional SQLite path; default `data/aviv_astra.sqlite3`.
-   - `MEDIA_DIR` - optional permanent media archive directory; default `data/media`.
+   - `MEDIA_DIR` - temporary cloud media staging directory; default `data/media`.
    - `LOG_LEVEL` - optional logging level; default `INFO`.
    - `API_ENABLED` - enable the management API; default `1`.
    - `API_HOST` - API bind address; default `0.0.0.0`.

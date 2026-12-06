@@ -3,7 +3,7 @@ import secrets
 from datetime import datetime, timedelta, timezone
 
 from config import OWNER_USER_IDS
-from functions.database import db, get_user, expire_pupi, now_iso
+from functions.database import db, get_user, expire_pupi
 
 
 PAIRING_TTL_MINUTES = 5
@@ -42,35 +42,42 @@ def exchange_pairing_code(code: str, device_name: str = "Android device") -> tup
     if len(normalized) != 12 or not normalized.isalnum():
         return None
 
+    code_hash = _digest(normalized)
     now = datetime.now(timezone.utc)
+    # Read and close the database connection before checking user status. expire_pupi()
+    # may write to the same SQLite database and must not run inside this read transaction.
     with db() as conn:
         row = conn.execute(
-            "SELECT code_hash,user_id,expires_at,consumed_at FROM app_pairing_codes WHERE code_hash=?",
-            (_digest(normalized),),
+            "SELECT user_id,expires_at,consumed_at FROM app_pairing_codes WHERE code_hash=?",
+            (code_hash,),
         ).fetchone()
-        if not row or row["consumed_at"]:
-            return None
-        try:
-            expires = datetime.fromisoformat(row["expires_at"])
-        except ValueError:
-            return None
-        if expires <= now:
-            conn.execute("DELETE FROM app_pairing_codes WHERE code_hash=?", (_digest(normalized),))
+
+    if not row or row["consumed_at"]:
+        return None
+    try:
+        expires = datetime.fromisoformat(row["expires_at"])
+    except ValueError:
+        return None
+    if expires <= now:
+        with db() as conn:
+            conn.execute("DELETE FROM app_pairing_codes WHERE code_hash=?", (code_hash,))
+        return None
+
+    user_id = int(row["user_id"])
+    if user_id not in OWNER_USER_IDS:
+        expire_pupi(user_id)
+        user = get_user(user_id)
+        if not user or user["status"] != "approved":
+            with db() as conn:
+                conn.execute("DELETE FROM app_pairing_codes WHERE code_hash=?", (code_hash,))
             return None
 
-        user_id = int(row["user_id"])
-        if user_id not in OWNER_USER_IDS:
-            expire_pupi(user_id)
-            user = get_user(user_id)
-            if not user or user["status"] != "approved":
-                conn.execute("DELETE FROM app_pairing_codes WHERE code_hash=?", (_digest(normalized),))
-                return None
-
-        token = secrets.token_urlsafe(32)
-        expires_at = (now + timedelta(days=SESSION_TTL_DAYS)).isoformat()
+    token = secrets.token_urlsafe(32)
+    expires_at = (now + timedelta(days=SESSION_TTL_DAYS)).isoformat()
+    with db() as conn:
         consumed = conn.execute(
             "UPDATE app_pairing_codes SET consumed_at=? WHERE code_hash=? AND consumed_at IS NULL",
-            (now.isoformat(), _digest(normalized)),
+            (now.isoformat(), code_hash),
         )
         if consumed.rowcount != 1:
             return None
@@ -92,31 +99,40 @@ def get_app_session(token: str) -> dict | None:
         return None
     token_hash = _digest(token)
     now = datetime.now(timezone.utc)
+    # Close the session lookup before expire_pupi() potentially writes to SQLite.
     with db() as conn:
         row = conn.execute(
             "SELECT user_id,device_name,expires_at FROM app_sessions WHERE token_hash=?",
             (token_hash,),
         ).fetchone()
-        if not row:
-            return None
-        try:
-            expires = datetime.fromisoformat(row["expires_at"])
-        except ValueError:
-            expires = now
-        user_id = int(row["user_id"])
-        if expires <= now:
+
+    if not row:
+        return None
+    try:
+        expires = datetime.fromisoformat(row["expires_at"])
+    except ValueError:
+        expires = now
+    if expires <= now:
+        with db() as conn:
             conn.execute("DELETE FROM app_sessions WHERE token_hash=?", (token_hash,))
-            return None
-        if user_id not in OWNER_USER_IDS:
-            expire_pupi(user_id)
-            user = get_user(user_id)
-            if not user or user["status"] != "approved":
+        return None
+
+    user_id = int(row["user_id"])
+    if user_id not in OWNER_USER_IDS:
+        expire_pupi(user_id)
+        user = get_user(user_id)
+        if not user or user["status"] != "approved":
+            with db() as conn:
                 conn.execute("DELETE FROM app_sessions WHERE token_hash=?", (token_hash,))
-                return None
-        conn.execute(
+            return None
+
+    with db() as conn:
+        updated = conn.execute(
             "UPDATE app_sessions SET last_used_at=? WHERE token_hash=?",
             (now.isoformat(), token_hash),
         )
+        if updated.rowcount != 1:
+            return None
     return {
         "user_id": user_id,
         "role": "owner" if user_id in OWNER_USER_IDS else "approved",

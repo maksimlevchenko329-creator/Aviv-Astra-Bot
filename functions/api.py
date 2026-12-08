@@ -379,6 +379,17 @@ def message_media(
         raise HTTPException(status_code=503, detail="Telegram Bot API не настроен.")
     try:
         payload = json.loads(row["media_json"] or "{}")
+        # current_json stores the Telegram update envelope; media fields live
+        # inside its message object. Accept direct message JSON as well.
+        if isinstance(payload, dict):
+            for envelope_key in (
+                "message", "edited_message", "business_message",
+                "edited_business_message", "channel_post", "edited_channel_post",
+            ):
+                nested = payload.get(envelope_key)
+                if isinstance(nested, dict):
+                    payload = nested
+                    break
         media = None
         for field in ("photo", "sticker", "video", "animation", "document", "audio", "voice", "video_note"):
             value = payload.get(field)

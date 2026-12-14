@@ -248,9 +248,9 @@ async def handle_update(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
                 """, (deleted.business_connection_id,deleted.chat.id,message_id)).fetchone()
                 if saved:
                     conn.execute("""
-                        UPDATE messages SET is_deleted=1,updated_at=?
+                        UPDATE messages SET is_deleted=1,deleted_at=?,updated_at=?
                         WHERE connection_id=? AND chat_id=? AND message_id=?
-                    """, (now_iso(),deleted.business_connection_id,deleted.chat.id,message_id))
+                    """, (now_iso(),now_iso(),deleted.business_connection_id,deleted.chat.id,message_id))
             text = saved["current_text"] if saved and saved["current_text"] else "[медиа или сообщение без текста]"
             sender_name = (saved["sender_name"] if saved else None) or "Неизвестный отправитель"
             sender_username = f" (@{saved['sender_username']})" if saved and saved["sender_username"] else ""

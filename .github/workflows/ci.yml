@@ -42,7 +42,7 @@ jobs:
 
           root = Path.cwd()
           output = f"Aviv-Astra-v{PROJECT_VERSION}.zip"
-          excluded_dirs = {".git", ".github", ".venv", "venv", "__pycache__"}
+          excluded_dirs = {".git", ".github", ".venv", "venv", "__pycache__", "data"}
           excluded_names = {".env", output}
           included = []
 
@@ -70,6 +70,8 @@ jobs:
               raise SystemExit(f"Release ZIP is missing required files: {missing}")
           if ".env" in included or any(name.endswith("/.env") for name in included):
               raise SystemExit("Refusing to package a live .env secret file")
+          if any(name == "data" or name.startswith("data/") for name in included):
+              raise SystemExit("Refusing to package runtime data or database files")
 
           with ZipFile(output, "r") as archive:
               bad_member = archive.testzip()
@@ -80,6 +82,8 @@ jobs:
                   raise SystemExit("ZIP member verification failed")
               if any(name.startswith("Aviv-Astra/") for name in names):
                   raise SystemExit("Unexpected wrapper directory inside ZIP")
+              if any(name == "data" or name.startswith("data/") for name in names):
+                  raise SystemExit("Runtime data directory leaked into ZIP")
               print(f"Verified {len(names)} root-relative ZIP entries")
               print("\n".join(sorted(names)))
 

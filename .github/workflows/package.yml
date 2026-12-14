@@ -29,10 +29,11 @@ jobs:
           ARCHIVE="Aviv-Astra-Bot-v${VERSION}.zip"
           zip -r "$RUNNER_TEMP/$ARCHIVE" . \
             -x ".git/*" ".github/*" "data/*" "data/**" ".env" "*/__pycache__/*" "*.pyc"
-          python - <<'PY'
+          python - "$RUNNER_TEMP/$ARCHIVE" <<'PY'
+          import sys
           from zipfile import ZipFile
           from pathlib import Path
-          archive = Path("$RUNNER_TEMP") / "$ARCHIVE"
+          archive = Path(sys.argv[1])
           with ZipFile(archive) as zf:
               names = zf.namelist()
               if any(name == ".env" or name.endswith("/.env") for name in names):

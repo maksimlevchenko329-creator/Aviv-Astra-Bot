@@ -137,6 +137,8 @@ def init_db() -> None:
         columns = {row["name"] for row in conn.execute("PRAGMA table_info(messages)")}
         if "chat_username" not in columns:
             conn.execute("ALTER TABLE messages ADD COLUMN chat_username TEXT")
+        if "deleted_at" not in columns:
+            conn.execute("ALTER TABLE messages ADD COLUMN deleted_at TEXT")
         media_columns = {row["name"] for row in conn.execute("PRAGMA table_info(media_files)")}
         if "downloaded_at" not in media_columns:
             conn.execute("ALTER TABLE media_files ADD COLUMN downloaded_at TEXT")

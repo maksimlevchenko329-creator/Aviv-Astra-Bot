@@ -28,7 +28,21 @@ jobs:
           fi
           ARCHIVE="Aviv-Astra-Bot-v${VERSION}.zip"
           zip -r "$RUNNER_TEMP/$ARCHIVE" . \
-            -x ".git/*" ".github/*" "data/*" ".env" "*/__pycache__/*" "*.pyc"
+            -x ".git/*" ".github/*" "data/*" "data/**" ".env" "*/__pycache__/*" "*.pyc"
+          python - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          archive = Path("$RUNNER_TEMP") / "$ARCHIVE"
+          with ZipFile(archive) as zf:
+              names = zf.namelist()
+              if any(name == ".env" or name.endswith("/.env") for name in names):
+                  raise SystemExit("Refusing to publish ZIP containing .env")
+              if any(name == "data" or name.startswith("data/") for name in names):
+                  raise SystemExit("Refusing to publish ZIP containing runtime data")
+              if zf.testzip():
+                  raise SystemExit("ZIP integrity check failed")
+          print("ZIP verified: no .env, no data/, CRC OK")
+          PY
           echo "archive_name=$ARCHIVE" >> "$GITHUB_OUTPUT"
           echo "archive_path=$RUNNER_TEMP/$ARCHIVE" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4

@@ -1,6 +1,6 @@
 # 🌌 Aviv Astra
 
-**Project version:** 2.19.68  
+**Project version:** 2.19.69  
 **Runtime:** Python 3.12 / python-telegram-bot 22.8  
 **Hosting target:** Kerit Cloud
 
@@ -8,7 +8,7 @@ Aviv Astra is a Telegram assistant with registration approval, access moderation
 
 ## Changelog
 
-See [`CHANGELOG.md`](CHANGELOG.md) for the shared app/bot release history. Current release: **2.19.68**.
+See [`CHANGELOG.md`](CHANGELOG.md) for the shared app/bot release history. Current release: **2.19.69**.
 
 ## Deployment
 
@@ -18,7 +18,7 @@ See [`CHANGELOG.md`](CHANGELOG.md) for the shared app/bot release history. Curre
 4. Configure these environment variables in the hosting panel:
    - `BOT_TOKEN` - token from @BotFather.
    - `OWNER_USER_IDS` - comma-separated Telegram IDs of owners.
-   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `2.19.68`.
+   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `2.19.69`.
    - `DB_PATH` - optional SQLite path; default `data/aviv_astra.sqlite3`.
    - `MEDIA_DIR` - temporary cloud media staging directory; default `data/media`.
    - `LOG_LEVEL` - optional logging level; default `INFO`.
@@ -33,7 +33,7 @@ Do not overwrite the live `.env` or database when replacing application files. T
 
 ## Android app connection
 
-At startup, the bot launches the management API and, when enabled, a Cloudflare Quick Tunnel. The verified tunnel URL is sent to the owner. Paste the current HTTPS address into the app, send `/linkapp` to the bot, and enter the one-time code.
+At startup, the bot launches the management API and, when enabled, a Cloudflare Quick Tunnel. The tunnel URL is sent to the owner only after DNS resolution and a successful public HTTPS /v1/health response. A hostname printed by cloudflared alone is not considered ready. Paste the current HTTPS address into the app, send `/linkapp` to the bot, and enter the one-time code.
 
 Pairing codes are single-use and expire after five minutes. App session tokens are stored hashed in the bot database; the Android app protects its session token with Android Keystore. API data endpoints require a valid bearer session.
 

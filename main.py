@@ -55,7 +55,7 @@ def format_uptime(seconds: float) -> str:
 async def notify_owners_online(app: Application) -> None:
     app.bot_data["started_monotonic"] = time.monotonic()
     started_at = datetime.now(timezone.utc).strftime("%d.%m.%Y %H:%M:%S UTC")
-    tunnel_url = await asyncio.to_thread(wait_for_public_url, 45.0)
+    tunnel_url = await asyncio.to_thread(wait_for_public_url, 90.0)
     message = (
         f"🌌 <b>{APP_NAME}</b>\n"
         f"🚀 Версия проекта: <code>v{PROJECT_VERSION}</code>\n"
@@ -73,7 +73,7 @@ async def notify_owners_online(app: Application) -> None:
     else:
         message += (
             "\n\n⚠️ <b>HTTPS-туннель пока не готов.</b>"
-            "\nПроверь логи Kerit: cloudflared должен запуститься и получить trycloudflare.com URL."
+            "\nБот продолжает работать, но адрес не будет показан, пока DNS и HTTPS-проверка /v1/health не пройдут."
         )
     for owner_id in OWNER_USER_IDS:
         try:

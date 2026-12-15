@@ -220,3 +220,9 @@ def wait_for_public_url(timeout: float = 300.0, poll_interval: float = 5.0) -> s
         max(0.0, timeout),
     )
     return None
+
+
+def get_current_tunnel_url() -> str | None:
+    """Return the latest hostname printed by cloudflared, even if health is pending."""
+    with _lock:
+        return _public_url

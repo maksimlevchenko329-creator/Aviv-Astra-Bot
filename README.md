@@ -1,10 +1,14 @@
 # 🌌 Aviv Astra
 
-**Project version:** 2.14.49  
+**Project version:** 2.19.71  
 **Runtime:** Python 3.12 / python-telegram-bot 22.8  
 **Hosting target:** Kerit Cloud
 
 Aviv Astra is a Telegram assistant with registration approval, access moderation, a Chat Automation Secretary, an authenticated management API, and a companion Android application. The bot and Android app always use one shared project version.
+
+## Changelog
+
+See [`CHANGELOG.md`](CHANGELOG.md) for the shared app/bot release history. Current release: **2.19.71**.
 
 ## Deployment
 
@@ -14,7 +18,7 @@ Aviv Astra is a Telegram assistant with registration approval, access moderation
 4. Configure these environment variables in the hosting panel:
    - `BOT_TOKEN` - token from @BotFather.
    - `OWNER_USER_IDS` - comma-separated Telegram IDs of owners.
-   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `2.14.49`.
+   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `2.19.71`.
    - `DB_PATH` - optional SQLite path; default `data/aviv_astra.sqlite3`.
    - `MEDIA_DIR` - temporary cloud media staging directory; default `data/media`.
    - `LOG_LEVEL` - optional logging level; default `INFO`.
@@ -29,7 +33,7 @@ Do not overwrite the live `.env` or database when replacing application files. T
 
 ## Android app connection
 
-At startup, the bot launches the management API and, when enabled, a Cloudflare Quick Tunnel. The verified tunnel URL is sent to the owner. Paste the current HTTPS address into the app, send `/linkapp` to the bot, and enter the one-time code.
+At startup, the bot launches the management API and, when enabled, a Cloudflare Quick Tunnel. The tunnel URL is sent to the owner only after cloudflared registers an edge connection, a 20-second DNS-publication grace period, DNS resolution, and a successful public HTTPS /v1/health response. If cloudflared exits before registration, startup is retried up to two times with a fresh Quick Tunnel hostname. Readiness is bounded to five minutes; INFO logs show connector, DNS, TLS, timeout, HTTP, or response-validation failures. A hostname printed by cloudflared alone is not considered ready. Paste the current HTTPS address into the app, send `/linkapp` to the bot, and enter the one-time code.
 
 Pairing codes are single-use and expire after five minutes. App session tokens are stored hashed in the bot database; the Android app protects its session token with Android Keystore. API data endpoints require a valid bearer session.
 
@@ -44,6 +48,7 @@ Cloudflare Quick Tunnels are intended for testing and development. They have no 
 - `GET /v1/overview` - management summary.
 - `GET /v1/events` - message, edit, and deletion journal.
 - `GET /v1/conversations` and `GET /v1/conversations/{connection_id}/{chat_id}` - archived conversations.
+- `GET /v1/conversations/{connection_id}/{chat_id}/export` - paginated conversation export with retained message versions, deletion state, replies, and media metadata.
 - `GET /v1/media/{connection_id}/{chat_id}/{message_id}` - authenticated media endpoint for photos, stickers, videos, animations, audio, voice messages, video notes, and documents.
 - `GET /v1/users`, `GET/POST /v1/moderation`, and `GET/PATCH /v1/connections` - owner management.
 - `GET/PATCH /v1/profile` and profile-photo endpoints - Telegram profile management.
@@ -73,7 +78,7 @@ Owner commands:
 - `/restrict pupi USER_ID DAYS [reason]`
 - `/unrestrict USER_ID`
 - `/blacklist`, `/pupi`, `/connections`
-- `/logger`, `/stats`
+- `/logger`, `/stats`, `/tunnel` (показывает последний обнаруженный адрес Quick Tunnel, даже если health-проверка ещё не пройдена)
 
 User commands:
 - `/start`, `/menu`, `/profile`, `/help`, `/register`, `/status`, `/ping`, `/about`, `/secretary`, `/id`.

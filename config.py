@@ -7,7 +7,7 @@ ENV_FILE = Path(__file__).resolve().with_name(".env")
 load_dotenv(dotenv_path=ENV_FILE, override=False)
 
 APP_NAME = "Aviv Astra"
-PROJECT_VERSION = os.getenv("PROJECT_VERSION", "2.18.61").strip() or "2.18.61"
+PROJECT_VERSION = os.getenv("PROJECT_VERSION", "2.19.71").strip() or "2.19.71"
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 OWNER_USER_IDS = {
     int(value.strip())

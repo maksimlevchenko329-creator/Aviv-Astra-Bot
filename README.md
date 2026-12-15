@@ -6,6 +6,10 @@
 
 Aviv Astra is a Telegram assistant with registration approval, access moderation, a Chat Automation Secretary, an authenticated management API, and a companion Android application. The bot and Android app always use one shared project version.
 
+## Changelog
+
+See [`CHANGELOG.md`](CHANGELOG.md) for the shared app/bot release history. Current release: **2.19.63**.
+
 ## Deployment
 
 1. Use Python 3.12.

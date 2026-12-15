@@ -78,7 +78,7 @@ Owner commands:
 - `/restrict pupi USER_ID DAYS [reason]`
 - `/unrestrict USER_ID`
 - `/blacklist`, `/pupi`, `/connections`
-- `/logger`, `/stats`
+- `/logger`, `/stats`, `/tunnel` (показывает последний обнаруженный адрес Quick Tunnel, даже если health-проверка ещё не пройдена)
 
 User commands:
 - `/start`, `/menu`, `/profile`, `/help`, `/register`, `/status`, `/ping`, `/about`, `/secretary`, `/id`.

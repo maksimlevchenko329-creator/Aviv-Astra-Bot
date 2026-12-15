@@ -1,6 +1,6 @@
 # 🌌 Aviv Astra
 
-**Project version:** 2.19.63  
+**Project version:** 2.19.64  
 **Runtime:** Python 3.12 / python-telegram-bot 22.8  
 **Hosting target:** Kerit Cloud
 
@@ -8,7 +8,7 @@ Aviv Astra is a Telegram assistant with registration approval, access moderation
 
 ## Changelog
 
-See [`CHANGELOG.md`](CHANGELOG.md) for the shared app/bot release history. Current release: **2.19.63**.
+See [`CHANGELOG.md`](CHANGELOG.md) for the shared app/bot release history. Current release: **2.19.64**.
 
 ## Deployment
 
@@ -18,7 +18,7 @@ See [`CHANGELOG.md`](CHANGELOG.md) for the shared app/bot release history. Curre
 4. Configure these environment variables in the hosting panel:
    - `BOT_TOKEN` - token from @BotFather.
    - `OWNER_USER_IDS` - comma-separated Telegram IDs of owners.
-   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `2.19.63`.
+   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `2.19.64`.
    - `DB_PATH` - optional SQLite path; default `data/aviv_astra.sqlite3`.
    - `MEDIA_DIR` - temporary cloud media staging directory; default `data/media`.
    - `LOG_LEVEL` - optional logging level; default `INFO`.

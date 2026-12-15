@@ -9,6 +9,7 @@ from functions.user import start, menu, profile, help_command, settings_command,
 from functions.admin import pending_command, users_command, restrict_command, unrestrict_command, blocklist_command, pupi_command
 from functions.logger import handle_update as handle_business_update
 from functions.app_auth import create_pairing_code
+from functions.tunnel import get_current_tunnel_url
 
 
 async def _id(update, context):
@@ -34,6 +35,32 @@ async def linkapp(update: Update, context: ContextTypes.DEFAULT_TYPE):
         f"Твой одноразовый код: <code>{code}</code>\n\n"
         "Введи его в приложении Aviv Astra. Код действует 5 минут и подходит только для одной привязки. "
         "Не отправляй его другим людям."
+    )
+
+
+
+
+async def tunnel_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    message = update.effective_message
+    user = update.effective_user
+    if message is None or user is None:
+        return
+    if not is_owner(user.id):
+        await message.reply_text("⛔ Команда доступна только владельцу.")
+        return
+    url = get_current_tunnel_url()
+    if not url:
+        await message.reply_text(
+            "⚠️ <b>Quick Tunnel пока не выдал адрес.</b>\\n"
+            "Проверьте логи cloudflared после запуска."
+        )
+        return
+    await message.reply_text(
+        "🔎 <b>Текущий Quick Tunnel</b>\\n"
+        f"<code>{url}</code>\\n\\n"
+        "⚠️ <b>Это адрес, обнаруженный в выводе cloudflared.</b> "
+        "Он может ещё не пройти DNS/HTTPS-проверку /v1/health. "
+        "Для подключения приложения используйте его только после сообщения «HTTPS API готов»."
     )
 
 
@@ -80,7 +107,7 @@ COMMANDS = {
     "about": about, "secretary": secretary, "id": _id, "linkapp": linkapp,
     "pending": pending_command, "users": users_command, "restrict": restrict_command,
     "unrestrict": unrestrict_command, "blacklist": blocklist_command, "pupi": pupi_command,
-    "connections": connections, "logger": logger_command, "stats": stats_command,
+    "connections": connections, "logger": logger_command, "stats": stats_command, "tunnel": tunnel_command,
 }
 
 

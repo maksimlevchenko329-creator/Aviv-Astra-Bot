@@ -48,7 +48,10 @@ _ASSETS = {
 _URL_PATTERN = re.compile(r"https://[a-z0-9-]+\.trycloudflare\.com", re.IGNORECASE)
 _public_url = None
 _url_available = threading.Event()
+_connection_ready = threading.Event()
+_process_exited = threading.Event()
 _process = None
+_last_port = None
 _lock = threading.Lock()
 
 
@@ -108,16 +111,20 @@ def _consume_output(process: subprocess.Popen) -> None:
             candidate = match.group(0).rstrip("/")
             with _lock:
                 _public_url = candidate
-            # This event means only that cloudflared printed a hostname.
-            # Public readiness is established separately by wait_for_public_url.
+            # The hostname banner can precede DNS publication. Do not probe it yet.
             _url_available.set()
+        if "registered tunnel connection" in clean.lower():
+            _connection_ready.set()
     code = process.wait()
+    with _lock:
+        if _process is process:
+            _process_exited.set()
     logger.warning("cloudflared exited with code %s", code)
 
 
 def start_quick_tunnel(port: int, api_enabled: bool = True) -> None:
     """Start a temporary HTTPS endpoint forwarding to the local API."""
-    global _process, _public_url
+    global _process, _public_url, _last_port
     if not api_enabled:
         logger.info("Cloudflare Tunnel skipped because the management API is disabled.")
         return
@@ -129,7 +136,10 @@ def start_quick_tunnel(port: int, api_enabled: bool = True) -> None:
     try:
         with _lock:
             _public_url = None
+            _last_port = int(port)
             _url_available.clear()
+            _connection_ready.clear()
+            _process_exited.clear()
         binary = _binary_path()
         _process = subprocess.Popen(
             [
@@ -191,32 +201,98 @@ def verify_public_url(url: str, request_timeout: float = 5.0) -> bool:
 
 
 def wait_for_public_url(timeout: float = 300.0, poll_interval: float = 5.0) -> str | None:
-    """Wait for a hostname, then verify DNS and HTTPS health before returning it."""
+    """Wait for a registered connector, allow DNS publication, then verify HTTPS health."""
     deadline = time.monotonic() + max(0.0, timeout)
     next_log = 0.0
+    startup_restarts = 0
+    max_startup_restarts = 2
+
     while time.monotonic() < deadline:
         remaining = deadline - time.monotonic()
-        if not _url_available.wait(min(max(0.1, poll_interval), remaining)):
+        if not _url_available.wait(min(1.0, remaining)):
+            if _process_exited.is_set() and startup_restarts < max_startup_restarts:
+                with _lock:
+                    port = _last_port
+                if port:
+                    startup_restarts += 1
+                    logger.warning(
+                        "cloudflared exited before assigning a usable hostname; "
+                        "starting a fresh Quick Tunnel (attempt %s/%s).",
+                        startup_restarts, max_startup_restarts,
+                    )
+                    start_quick_tunnel(port, api_enabled=True)
             continue
+
         with _lock:
             candidate = _public_url
+            process = _process
         if not candidate:
             _url_available.clear()
             continue
+
+        # cloudflared prints the URL before it is necessarily resolvable.
+        # Wait for the edge connector registration before making the first DNS
+        # query; an early NXDOMAIN can be negatively cached by the resolver.
+        while not _connection_ready.is_set() and time.monotonic() < deadline:
+            if _process_exited.is_set():
+                break
+            _connection_ready.wait(min(1.0, max(0.0, deadline - time.monotonic())))
+
+        if not _connection_ready.is_set():
+            if _process_exited.is_set() and startup_restarts < max_startup_restarts:
+                with _lock:
+                    port = _last_port
+                if port:
+                    startup_restarts += 1
+                    logger.warning(
+                        "cloudflared exited before registering an edge connection; "
+                        "restarting Quick Tunnel (attempt %s/%s).",
+                        startup_restarts, max_startup_restarts,
+                    )
+                    start_quick_tunnel(port, api_enabled=True)
+                    continue
+            if process is not None and process.poll() is None:
+                time.sleep(min(1.0, max(0.0, deadline - time.monotonic())))
+                continue
+            break
+
+        # Cloudflare documents that a newly assigned trycloudflare hostname may
+        # take time to become reachable. Avoid an immediate negative DNS lookup.
+        grace_deadline = min(deadline, time.monotonic() + 20.0)
+        while time.monotonic() < grace_deadline and not _process_exited.is_set():
+            time.sleep(min(0.5, max(0.0, grace_deadline - time.monotonic())))
+
+        if _process_exited.is_set():
+            if startup_restarts < max_startup_restarts:
+                with _lock:
+                    port = _last_port
+                if port:
+                    startup_restarts += 1
+                    logger.warning(
+                        "cloudflared exited during Quick Tunnel startup; "
+                        "restarting with a fresh hostname (attempt %s/%s).",
+                        startup_restarts, max_startup_restarts,
+                    )
+                    start_quick_tunnel(port, api_enabled=True)
+                    continue
+            break
+
         if verify_public_url(candidate):
             logger.info("Cloudflare tunnel is publicly reachable and API health check passed: %s", candidate)
             return candidate
+
         now = time.monotonic()
         if now >= next_log:
             logger.info(
-                "Cloudflare hostname is assigned; public DNS/HTTPS health is still pending. "
+                "Cloudflare connector is registered; public DNS/HTTPS health is still pending. "
                 "The last probe failure is logged above; retrying."
             )
             next_log = now + 10.0
         time.sleep(min(max(0.1, poll_interval), max(0.0, deadline - time.monotonic())))
+
     logger.error(
-        "Cloudflare tunnel did not pass DNS and HTTPS health checks within %.1f seconds; "
-        "the hostname will not be sent as a ready API URL.",
+        "Cloudflare tunnel did not pass connector registration and DNS/HTTPS health checks "
+        "within %.1f seconds; the hostname will not be sent as a ready API URL.",
         max(0.0, timeout),
     )
     return None

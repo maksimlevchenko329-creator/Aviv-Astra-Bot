@@ -178,14 +178,19 @@ def verify_public_url(url: str, request_timeout: float = 5.0) -> bool:
             payload = json.loads(response.read().decode("utf-8"))
         return payload.get("ok") is True and payload.get("service") == "aviv-astra-api"
     except (OSError, ValueError, TypeError, json.JSONDecodeError, urllib.error.URLError) as error:
-        logger.debug("Public API readiness check failed for %s: %s", url, error)
+        # Keep the actual failure visible in Kerit Cloud's INFO-level console.
+        # This distinguishes DNS failures from TLS, timeout, HTTP and JSON errors.
+        logger.info(
+            "Quick Tunnel readiness probe failed (%s): %s",
+            type(error).__name__, error,
+        )
         return False
     except Exception:
         logger.exception("Unexpected error while checking public API readiness for %s", url)
         return False
 
 
-def wait_for_public_url(timeout: float = 90.0, poll_interval: float = 2.0) -> str | None:
+def wait_for_public_url(timeout: float = 300.0, poll_interval: float = 5.0) -> str | None:
     """Wait for a hostname, then verify DNS and HTTPS health before returning it."""
     deadline = time.monotonic() + max(0.0, timeout)
     next_log = 0.0
@@ -203,7 +208,10 @@ def wait_for_public_url(timeout: float = 90.0, poll_interval: float = 2.0) -> st
             return candidate
         now = time.monotonic()
         if now >= next_log:
-            logger.info("Cloudflare hostname is assigned but DNS/HTTPS health is not ready yet; retrying.")
+            logger.info(
+                "Cloudflare hostname is assigned; public DNS/HTTPS health is still pending. "
+                "The last probe failure is logged above; retrying."
+            )
             next_log = now + 10.0
         time.sleep(min(max(0.1, poll_interval), max(0.0, deadline - time.monotonic())))
     logger.error(

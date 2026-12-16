@@ -12,7 +12,10 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from functions.app_auth import (\n    exchange_pairing_code, get_app_session, revoke_app_session,\n    create_desktop_pairing, poll_desktop_pairing,\n)
+from functions.app_auth import (
+    exchange_pairing_code, get_app_session, revoke_app_session,
+    create_desktop_pairing, poll_desktop_pairing,
+)
 from functions.database import db
 from config import BOT_TOKEN, MEDIA_DIR
 

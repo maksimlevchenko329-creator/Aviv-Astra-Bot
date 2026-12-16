@@ -1,3 +1,4 @@
+import asyncio
 import json
 import mimetypes
 import logging
@@ -128,9 +129,12 @@ async def desktop_send_file(
         headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
         method="POST",
     )
-    try:
+    def send_to_telegram():
         with urllib.request.urlopen(telegram_request, timeout=45) as telegram_response:
-            result = json.loads(telegram_response.read().decode("utf-8"))
+            return json.loads(telegram_response.read().decode("utf-8"))
+
+    try:
+        result = await asyncio.to_thread(send_to_telegram)
     except Exception as error:
         logger.exception("Desktop file transfer to Telegram failed.")
         raise HTTPException(status_code=502, detail="Telegram file transfer failed") from error

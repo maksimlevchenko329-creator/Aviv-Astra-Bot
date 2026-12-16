@@ -2,6 +2,7 @@ import json
 import mimetypes
 import logging
 import os
+import re
 import threading
 import urllib.request
 import urllib.parse
@@ -89,21 +90,30 @@ async def desktop_send_file(
     if declared_size > max_size:
         raise HTTPException(status_code=413, detail="File exceeds the 20 MB limit")
 
-    file_bytes = await request.body()
+    chunks = []
+    received_size = 0
+    async for chunk in request.stream():
+        received_size += len(chunk)
+        if received_size > max_size:
+            raise HTTPException(status_code=413, detail="File exceeds the 20 MB limit")
+        chunks.append(chunk)
+    file_bytes = b"".join(chunks)
     if not file_bytes:
         raise HTTPException(status_code=400, detail="Empty file")
-    if len(file_bytes) > max_size:
-        raise HTTPException(status_code=413, detail="File exceeds the 20 MB limit")
 
     raw_name = urllib.parse.unquote(request.headers.get("x-file-name", "")).strip()
-    file_name = os.path.basename(raw_name.replace("\\", "/")).strip()
+    file_name = os.path.basename(raw_name.replace("\\", "/")).replace('"', "_").strip()
     if not file_name or file_name in {".", ".."} or len(file_name) > 180:
         raise HTTPException(status_code=400, detail="Invalid file name")
     if any(ord(char) < 32 or ord(char) == 127 for char in file_name):
         raise HTTPException(status_code=400, detail="Invalid file name")
 
     mime_type = (request.headers.get("content-type") or "application/octet-stream").split(";", 1)[0].strip()
+    if not re.fullmatch(r"[A-Za-z0-9!#    mime_type = (request.headers.get("content-type") or "application/octet-stream").split(";", 1)[0].strip()
     if not mime_type or "/" not in mime_type:
+        mime_type = "application/octet-stream"^_.+-]+/[A-Za-z0-9!#    mime_type = (request.headers.get("content-type") or "application/octet-stream").split(";", 1)[0].strip()
+    if not mime_type or "/" not in mime_type:
+        mime_type = "application/octet-stream"^_.+-]+", mime_type):
         mime_type = "application/octet-stream"
 
     boundary = "AvivAstraDesktop" + __import__("secrets").token_hex(16)

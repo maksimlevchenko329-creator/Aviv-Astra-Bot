@@ -12,7 +12,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from functions.app_auth import exchange_pairing_code, get_app_session, revoke_app_session
+from functions.app_auth import (\n    exchange_pairing_code, get_app_session, revoke_app_session,\n    create_desktop_pairing, poll_desktop_pairing,\n)
 from functions.database import db
 from config import BOT_TOKEN, MEDIA_DIR
 
@@ -33,6 +33,14 @@ app = FastAPI(
 class PairingExchange(BaseModel):
     code: str = Field(min_length=12, max_length=32)
     device_name: str = Field(default="Android device", max_length=80)
+
+
+class DesktopPairingCreate(BaseModel):
+    device_name: str = Field(default="Windows PC", min_length=1, max_length=80)
+
+
+class DesktopPairingPoll(BaseModel):
+    poll_token: str = Field(min_length=32, max_length=128)
 
 
 class MediaArchiveAck(BaseModel):
@@ -82,6 +90,26 @@ def auth_exchange(payload: PairingExchange):
         "expires_at": account["expires_at"],
         "account": {"user_id": account["user_id"], "role": account["role"]},
     }
+
+
+@app.post("/v1/desktop/pairing")
+def desktop_pairing_create(payload: DesktopPairingCreate):
+    challenge = create_desktop_pairing(payload.device_name)
+    return {
+        "pairing_code": challenge["code"],
+        "telegram_url": "https://t.me/AvivAstra_bot?start=" + challenge["code"],
+        "poll_token": challenge["poll_token"],
+        "expires_at": challenge["expires_at"],
+        "poll_interval_seconds": 2,
+    }
+
+
+@app.post("/v1/desktop/pairing/poll")
+def desktop_pairing_poll(payload: DesktopPairingPoll):
+    result = poll_desktop_pairing(payload.poll_token)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Pairing request expired, consumed, or unknown")
+    return result
 
 
 @app.get("/v1/auth/me")

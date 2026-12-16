@@ -109,11 +109,7 @@ async def desktop_send_file(
         raise HTTPException(status_code=400, detail="Invalid file name")
 
     mime_type = (request.headers.get("content-type") or "application/octet-stream").split(";", 1)[0].strip()
-    if not re.fullmatch(r"[A-Za-z0-9!#    mime_type = (request.headers.get("content-type") or "application/octet-stream").split(";", 1)[0].strip()
-    if not mime_type or "/" not in mime_type:
-        mime_type = "application/octet-stream"^_.+-]+/[A-Za-z0-9!#    mime_type = (request.headers.get("content-type") or "application/octet-stream").split(";", 1)[0].strip()
-    if not mime_type or "/" not in mime_type:
-        mime_type = "application/octet-stream"^_.+-]+", mime_type):
+    if not mime_type or "/" not in mime_type or any(char.isspace() or char in {'"', "\\", "\\r", "\\n"} for char in mime_type):
         mime_type = "application/octet-stream"
 
     boundary = "AvivAstraDesktop" + __import__("secrets").token_hex(16)

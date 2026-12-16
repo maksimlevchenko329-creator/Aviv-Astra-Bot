@@ -101,14 +101,14 @@ async def desktop_send_file(
         raise HTTPException(status_code=400, detail="Empty file")
 
     raw_name = urllib.parse.unquote(request.headers.get("x-file-name", "")).strip()
-    file_name = os.path.basename(raw_name.replace("\\\\", "/")).replace('"', "_").strip()
+    file_name = os.path.basename(raw_name.replace("\\", "/")).replace('"', "_").strip()
     if not file_name or file_name in {".", ".."} or len(file_name) > 180:
         raise HTTPException(status_code=400, detail="Invalid file name")
     if any(ord(char) < 32 or ord(char) == 127 for char in file_name):
         raise HTTPException(status_code=400, detail="Invalid file name")
 
     mime_type = (request.headers.get("content-type") or "application/octet-stream").split(";", 1)[0].strip()
-    if not mime_type or "/" not in mime_type or any(char.isspace() or char in {'"', "\\\\", "\\\\r", "\\\\n"} for char in mime_type):
+    if not mime_type or "/" not in mime_type or any(char.isspace() or char in {'"', "\\"} for char in mime_type):
         mime_type = "application/octet-stream"
 
     from functions.media_retention import cleanup_expired_media

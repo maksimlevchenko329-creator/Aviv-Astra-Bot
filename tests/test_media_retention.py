@@ -34,6 +34,39 @@ class MediaRetentionTests(unittest.TestCase):
                 self.assertIsNotNone(row)
                 self.assertIsNotNone(row["cloud_deleted_at"])
 
+    def test_expired_desktop_transfer_is_deleted_after_seven_day_window(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            media_root = root / "media"
+            transfer_dir = media_root / "desktop_transfers" / "123"
+            transfer_dir.mkdir(parents=True)
+            expired_file = transfer_dir / "expired.bin"
+            active_file = transfer_dir / "active.bin"
+            expired_file.write_bytes(b"expired")
+            active_file.write_bytes(b"active")
+            with patch.object(database, "DB_PATH", root / "db.sqlite3"), \
+                 patch.object(media_retention, "MEDIA_DIR", media_root):
+                database.init_db()
+                now = datetime.now(timezone.utc)
+                old = (now - timedelta(minutes=1)).isoformat()
+                future = (now + timedelta(days=1)).isoformat()
+                with database.db() as conn:
+                    conn.executemany("""
+                        INSERT INTO desktop_transfers
+                        (file_id,owner_user_id,uploaded_by_device,file_name,mime_type,
+                         file_size,sha256,relative_path,created_at,expires_at)
+                        VALUES(?,123,'Test PC',?,'application/octet-stream',7,'digest',?,?,?)
+                    """, [
+                        ("a" * 32, "expired.bin", "desktop_transfers/123/expired.bin", old, old),
+                        ("b" * 32, "active.bin", "desktop_transfers/123/active.bin", old, future),
+                    ])
+                self.assertEqual(media_retention.cleanup_expired_media(), 1)
+                self.assertFalse(expired_file.exists())
+                self.assertTrue(active_file.exists())
+                with database.db() as conn:
+                    remaining = conn.execute("SELECT file_id FROM desktop_transfers").fetchall()
+                self.assertEqual([row["file_id"] for row in remaining], ["b" * 32])
+
     def test_unconfirmed_media_is_never_deleted(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)

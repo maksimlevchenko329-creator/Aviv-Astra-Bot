@@ -46,7 +46,9 @@ Manual fallback: open `https://t.me/AvivAstra_bot?start=link_pc` on the phone, e
 - `GET /v1/health` - public health check.
 - `POST /v1/auth/exchange` - exchange a one-time Android pairing code.
 - `POST /v1/desktop/pairing` and `POST /v1/desktop/pairing/poll` - create and complete a phone-approved Windows pairing.
-- `POST /v1/desktop/files/send` - accepts one file from an authenticated Desktop session (up to 20 MB) and sends it as a Telegram document to the paired account's private chat.
+- `POST /v1/desktop/files/send` - stores one file from an authenticated Desktop session (up to 20 MB) in temporary server storage for seven days.
+- `GET /v1/desktop/files` - lists unexpired files belonging to the authenticated Telegram account.
+- `GET /v1/desktop/files/{file_id}` - downloads a file only for a session belonging to its owner account. Expired files are removed by the hourly cleanup worker.
 - `GET /v1/auth/me` - inspect the current app session.
 - `POST /v1/auth/revoke` - revoke the current app session.
 - `GET /v1/overview` - management summary.

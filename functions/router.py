@@ -89,8 +89,8 @@ async def start_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
         context.user_data["awaiting_desktop_pairing_code"] = True
         await message.reply_text(
-            "🖥 <b>РУЧНАЯ ПРИВЯЗКА ПК</b>\\n━━━━━━━━━━━━━━━━━━\\n"
-            "Введи код, который отображается на экране Aviv Astra Desktop.\\n"
+            "🖥 <b>РУЧНАЯ ПРИВЯЗКА ПК</b>\n━━━━━━━━━━━━━━━━━━\n"
+            "Введи код, который отображается на экране Aviv Astra Desktop.\n"
             "Код действует 5 минут и используется один раз."
         )
         return
@@ -98,7 +98,7 @@ async def start_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await message.reply_text("⚠️ Код привязки недействителен, уже использован или истёк. Создай новый QR-код на компьютере.")
         return
     await message.reply_text(
-        "✅ <b>КОМПЬЮТЕР ПРИВЯЗАН</b>\\n━━━━━━━━━━━━━━━━━━\\n"
+        "✅ <b>КОМПЬЮТЕР ПРИВЯЗАН</b>\n━━━━━━━━━━━━━━━━━━\n"
         "Aviv Astra Desktop получил разрешение на подключение. Можешь вернуться к компьютеру."
     )
 
@@ -143,7 +143,7 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         context.user_data.pop("awaiting_desktop_pairing_code", None)
         if approve_desktop_pairing(text, user.id):
             await message.reply_text(
-                "✅ <b>КОМПЬЮТЕР ПРИВЯЗАН</b>\\n━━━━━━━━━━━━━━━━━━\\n"
+                "✅ <b>КОМПЬЮТЕР ПРИВЯЗАН</b>\n━━━━━━━━━━━━━━━━━━\n"
                 "Aviv Astra Desktop получил разрешение на подключение. Можешь вернуться к компьютеру."
             )
         else:

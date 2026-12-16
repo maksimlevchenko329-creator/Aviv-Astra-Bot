@@ -46,6 +46,7 @@ Manual fallback: open `https://t.me/AvivAstra_bot?start=link_pc` on the phone, e
 - `GET /v1/health` - public health check.
 - `POST /v1/auth/exchange` - exchange a one-time Android pairing code.
 - `POST /v1/desktop/pairing` and `POST /v1/desktop/pairing/poll` - create and complete a phone-approved Windows pairing.
+- `POST /v1/desktop/files/send` - accepts one file from an authenticated Desktop session (up to 20 MB) and sends it as a Telegram document to the paired account's private chat.
 - `GET /v1/auth/me` - inspect the current app session.
 - `POST /v1/auth/revoke` - revoke the current app session.
 - `GET /v1/overview` - management summary.

@@ -2,7 +2,6 @@ import json
 import mimetypes
 import logging
 import os
-import re
 import threading
 import urllib.request
 import urllib.parse

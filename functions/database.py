@@ -145,6 +145,21 @@ def init_db() -> None:
         if "cloud_deleted_at" not in media_columns:
             conn.execute("ALTER TABLE media_files ADD COLUMN cloud_deleted_at TEXT")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_media_files_expiry ON media_files(delete_after, cloud_deleted_at)")
+        session_columns = {row["name"] for row in conn.execute("PRAGMA table_info(app_sessions)")}
+        if "platform" not in session_columns:
+            conn.execute("ALTER TABLE app_sessions ADD COLUMN platform TEXT NOT NULL DEFAULT 'android'")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS desktop_pairing_requests (
+                code_hash TEXT PRIMARY KEY,
+                poll_hash TEXT NOT NULL UNIQUE,
+                device_name TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL,
+                approved_user_id INTEGER,
+                consumed_at TEXT
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_desktop_pairing_expiry ON desktop_pairing_requests(expires_at, consumed_at)")
 
 
 def get_user(user_id: int):

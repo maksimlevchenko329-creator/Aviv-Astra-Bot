@@ -8,7 +8,7 @@ from functions.registration import start_registration, handle_registration_messa
 from functions.user import start, menu, profile, help_command, settings_command, status_command, ping, about, secretary
 from functions.admin import pending_command, users_command, restrict_command, unrestrict_command, blocklist_command, pupi_command
 from functions.logger import handle_update as handle_business_update
-from functions.app_auth import create_pairing_code
+from functions.app_auth import create_pairing_code, approve_desktop_pairing, can_link_device
 
 
 async def _id(update, context):

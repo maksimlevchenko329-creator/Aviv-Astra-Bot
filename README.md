@@ -35,10 +35,17 @@ Pairing codes are single-use and expire after five minutes. App session tokens a
 
 Cloudflare Quick Tunnels are intended for testing and development. They have no uptime guarantee, and their hostname changes when a new tunnel is created. After a bot restart, update the API URL in the app if it changed.
 
-## Windows Desktop pairing\n\nThe Windows client requests a short-lived pairing challenge from `POST /v1/desktop/pairing`. Its QR code contains `https://t.me/AvivAstra_bot?start=UNIQUE_CODE`. Opening the link in the bot approves the pending PC for the Telegram account, after which the desktop client polls `POST /v1/desktop/pairing/poll` using a separate secret that is never placed in the QR code.\n\nManual fallback: open `https://t.me/AvivAstra_bot?start=link_pc` on the phone, enter the uppercase code shown by the PC, and the same pending challenge is approved. QR/manual codes are single-use and expire after five minutes. Only owners and approved accounts may approve a PC. Desktop sessions are tagged as `desktop`; existing Android pairing through `/linkapp` and `/v1/auth/exchange` remains supported.\n\n## API endpoints
+## Windows Desktop pairing
+
+The Windows client requests a short-lived pairing challenge from `POST /v1/desktop/pairing`. Its QR code contains `https://t.me/AvivAstra_bot?start=UNIQUE_CODE`. Opening the link in the bot approves the pending PC for the Telegram account, after which the desktop client polls `POST /v1/desktop/pairing/poll` using a separate secret that is never placed in the QR code.
+
+Manual fallback: open `https://t.me/AvivAstra_bot?start=link_pc` on the phone, enter the uppercase code shown by the PC, and the same pending challenge is approved. QR/manual codes are single-use and expire after five minutes. Only owners and approved accounts may approve a PC. Desktop sessions are tagged as `desktop`; existing Android pairing through `/linkapp` and `/v1/auth/exchange` remains supported.
+
+## API endpoints
 
 - `GET /v1/health` - public health check.
-- `POST /v1/auth/exchange` - exchange a one-time Android pairing code.\n- `POST /v1/desktop/pairing` and `POST /v1/desktop/pairing/poll` - create and complete a phone-approved Windows pairing.
+- `POST /v1/auth/exchange` - exchange a one-time Android pairing code.
+- `POST /v1/desktop/pairing` and `POST /v1/desktop/pairing/poll` - create and complete a phone-approved Windows pairing.
 - `GET /v1/auth/me` - inspect the current app session.
 - `POST /v1/auth/revoke` - revoke the current app session.
 - `GET /v1/overview` - management summary.

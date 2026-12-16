@@ -160,6 +160,21 @@ def init_db() -> None:
             )
         """)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_desktop_pairing_expiry ON desktop_pairing_requests(expires_at, consumed_at)")
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS desktop_transfers (
+                file_id TEXT PRIMARY KEY,
+                owner_user_id INTEGER NOT NULL,
+                uploaded_by_device TEXT NOT NULL,
+                file_name TEXT NOT NULL,
+                mime_type TEXT NOT NULL DEFAULT 'application/octet-stream',
+                file_size INTEGER NOT NULL,
+                sha256 TEXT NOT NULL,
+                relative_path TEXT NOT NULL,
+                created_at TEXT NOT NULL,
+                expires_at TEXT NOT NULL
+            )
+        """)
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_desktop_transfers_owner_expiry ON desktop_transfers(owner_user_id, expires_at)")
 
 
 def get_user(user_id: int):

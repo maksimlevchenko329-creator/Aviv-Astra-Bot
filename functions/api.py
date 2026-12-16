@@ -8,7 +8,7 @@ import urllib.parse
 from datetime import datetime, timedelta, timezone
 
 import uvicorn
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
@@ -68,6 +68,80 @@ def require_owner(session: dict = Depends(current_session)) -> dict:
     if session["role"] != "owner":
         raise HTTPException(status_code=403, detail="Owner access required")
     return session
+
+
+@app.post("/v1/desktop/files/send")
+async def desktop_send_file(
+    request: Request,
+    session: dict = Depends(current_session),
+):
+    """Send a file selected on Windows to the paired user's Telegram account."""
+    if session.get("platform") != "desktop":
+        raise HTTPException(status_code=403, detail="Desktop session required")
+    if not BOT_TOKEN:
+        raise HTTPException(status_code=503, detail="Bot token is not configured")
+
+    max_size = 20 * 1024 * 1024
+    try:
+        declared_size = int(request.headers.get("content-length", "0"))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid content length")
+    if declared_size > max_size:
+        raise HTTPException(status_code=413, detail="File exceeds the 20 MB limit")
+
+    file_bytes = await request.body()
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="Empty file")
+    if len(file_bytes) > max_size:
+        raise HTTPException(status_code=413, detail="File exceeds the 20 MB limit")
+
+    raw_name = urllib.parse.unquote(request.headers.get("x-file-name", "")).strip()
+    file_name = os.path.basename(raw_name.replace("\\", "/")).strip()
+    if not file_name or file_name in {".", ".."} or len(file_name) > 180:
+        raise HTTPException(status_code=400, detail="Invalid file name")
+    if any(ord(char) < 32 or ord(char) == 127 for char in file_name):
+        raise HTTPException(status_code=400, detail="Invalid file name")
+
+    mime_type = (request.headers.get("content-type") or "application/octet-stream").split(";", 1)[0].strip()
+    if not mime_type or "/" not in mime_type:
+        mime_type = "application/octet-stream"
+
+    boundary = "AvivAstraDesktop" + __import__("secrets").token_hex(16)
+    body = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="chat_id"\r\n\r\n{int(session["user_id"])}\r\n'
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="caption"\r\n\r\nОтправлено из Aviv Astra Desktop\r\n'
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="document"; filename="{file_name}"\r\n'
+        f"Content-Type: {mime_type}\r\n\r\n"
+    ).encode("utf-8") + file_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+    telegram_request = urllib.request.Request(
+        f"https://api.telegram.org/bot{BOT_TOKEN}/sendDocument",
+        data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(telegram_request, timeout=45) as telegram_response:
+            result = json.loads(telegram_response.read().decode("utf-8"))
+    except Exception as error:
+        logger.exception("Desktop file transfer to Telegram failed.")
+        raise HTTPException(status_code=502, detail="Telegram file transfer failed") from error
+
+    if not result.get("ok"):
+        logger.warning("Telegram rejected Desktop file transfer: %s", result.get("description"))
+        raise HTTPException(status_code=502, detail="Telegram rejected the file transfer")
+
+    message = result.get("result") or {}
+    document = message.get("document") or {}
+    return {
+        "ok": True,
+        "message_id": message.get("message_id"),
+        "file_name": document.get("file_name", file_name),
+        "file_size": document.get("file_size", len(file_bytes)),
+    }
 
 
 @app.get("/v1/health")

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   package:
@@ -31,9 +31,17 @@ jobs:
             -x ".git/*" ".github/*" "data" "data/*" ".env" "*/__pycache__/*" "*.pyc"
           echo "archive_name=$ARCHIVE" >> "$GITHUB_OUTPUT"
           echo "archive_path=$RUNNER_TEMP/$ARCHIVE" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - name: Publish bot ZIP prerelease
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/') }}
+        uses: softprops/action-gh-release@v2
         with:
-          name: ${{ steps.package.outputs.archive_name }}
-          path: ${{ steps.package.outputs.archive_path }}
-          if-no-files-found: error
-          retention-days: 14
+          tag_name: bot-v3.19.104-build-${{ github.run_number }}
+          name: Aviv Astra Bot 3.19.104 · build ${{ github.run_number }}
+          prerelease: true
+          generate_release_notes: false
+          body: |
+            Предварительный ZIP Telegram-бота Aviv Astra.
+            Ветка: `${{ github.ref_name }}`
+            Commit: `${{ github.sha }}`
+          files: ${{ steps.package.outputs.archive_path }}
+          fail_on_unmatched_files: true

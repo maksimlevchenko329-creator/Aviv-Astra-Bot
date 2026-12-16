@@ -1,79 +1,104 @@
-import json
+import tempfile
 import unittest
-from unittest.mock import MagicMock, patch
+from pathlib import Path
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
 from functions import api
+from functions.database import init_db
 
 
 class DesktopFileTransferTests(unittest.TestCase):
     def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        root = Path(self.temp.name)
+        self.media_dir = root / "media"
+        self.db_path = root / "test.sqlite3"
+        self.db_patch = patch("functions.database.DB_PATH", self.db_path)
+        self.api_media_patch = patch.object(api, "MEDIA_DIR", self.media_dir)
+        self.retention_media_patch = patch("functions.media_retention.MEDIA_DIR", self.media_dir)
+        self.cleanup_patch = patch("functions.media_retention.cleanup_expired_media")
+        self.db_patch.start()
+        self.api_media_patch.start()
+        self.retention_media_patch.start()
+        self.cleanup_patch.start()
+        init_db()
         self.client = TestClient(api.app)
         self.original_overrides = dict(api.app.dependency_overrides)
 
     def tearDown(self):
         api.app.dependency_overrides.clear()
         api.app.dependency_overrides.update(self.original_overrides)
+        self.cleanup_patch.stop()
+        self.retention_media_patch.stop()
+        self.api_media_patch.stop()
+        self.db_patch.stop()
+        self.temp.cleanup()
 
-    def test_desktop_session_sends_document_to_its_telegram_account(self):
+    def authorize(self, user_id=900000001, platform="desktop"):
         api.app.dependency_overrides[api.current_session] = lambda: {
-            "platform": "desktop",
-            "user_id": 900000001,
+            "platform": platform,
+            "user_id": user_id,
+            "device_name": "Test PC",
             "role": "owner",
         }
-        response_payload = {
-            "ok": True,
-            "result": {
-                "message_id": 77,
-                "document": {"file_name": "sample file.pdf", "file_size": 7},
+
+    def test_desktop_upload_is_listed_and_downloadable_for_same_account(self):
+        self.authorize()
+        response = self.client.post(
+            "/v1/desktop/files/send",
+            content=b"test payload",
+            headers={
+                "Content-Type": "text/plain",
+                "X-File-Name": "report.txt",
             },
-        }
-        telegram_response = MagicMock()
-        telegram_response.read.return_value = json.dumps(response_payload).encode("utf-8")
-        context = MagicMock()
-        context.__enter__.return_value = telegram_response
+        )
+        self.assertEqual(response.status_code, 200, response.text)
+        uploaded = response.json()
+        self.assertEqual(uploaded["file_size"], len(b"test payload"))
+        self.assertEqual(len(uploaded["file_id"]), 32)
 
-        with patch.object(api, "BOT_TOKEN", "test-token"), patch.object(
-            api.urllib.request, "urlopen", return_value=context
-        ) as send_document:
-            response = self.client.post(
-                "/v1/desktop/files/send",
-                content=b"payload",
-                headers={
-                    "Content-Type": "application/pdf",
-                    "X-File-Name": "sample%20file.pdf",
-                },
-            )
+        listing = self.client.get("/v1/desktop/files")
+        self.assertEqual(listing.status_code, 200)
+        self.assertEqual(len(listing.json()["items"]), 1)
+        self.assertEqual(listing.json()["items"][0]["file_id"], uploaded["file_id"])
+        self.assertIn("expires_at", listing.json()["items"][0])
 
-        self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["message_id"], 77)
-        request = send_document.call_args.args[0]
-        self.assertIn("/bottest-token/sendDocument", request.full_url)
-        self.assertIn(b"900000001", request.data)
-        self.assertIn(b"sample file.pdf", request.data)
-        self.assertIn(b"payload", request.data)
+        downloaded = self.client.get(f"/v1/desktop/files/{uploaded['file_id']}")
+        self.assertEqual(downloaded.status_code, 200)
+        self.assertEqual(downloaded.content, b"test payload")
+        self.assertIn("attachment", downloaded.headers.get("content-disposition", ""))
 
-    def test_android_session_cannot_use_desktop_file_transfer(self):
-        api.app.dependency_overrides[api.current_session] = lambda: {
-            "platform": "android",
-            "user_id": 900000001,
-            "role": "owner",
-        }
-        with patch.object(api, "BOT_TOKEN", "test-token"), patch.object(
-            api.urllib.request, "urlopen"
-        ) as send_document:
-            response = self.client.post(
-                "/v1/desktop/files/send",
-                content=b"payload",
-                headers={
-                    "Content-Type": "application/octet-stream",
-                    "X-File-Name": "sample.bin",
-                },
-            )
-
+    def test_android_session_cannot_upload(self):
+        self.authorize(platform="android")
+        response = self.client.post(
+            "/v1/desktop/files/send",
+            content=b"payload",
+            headers={"Content-Type": "application/octet-stream", "X-File-Name": "sample.bin"},
+        )
         self.assertEqual(response.status_code, 403)
-        send_document.assert_not_called()
+
+    def test_other_account_cannot_list_or_download_file(self):
+        self.authorize()
+        uploaded = self.client.post(
+            "/v1/desktop/files/send",
+            content=b"private",
+            headers={"Content-Type": "text/plain", "X-File-Name": "private.txt"},
+        ).json()
+        self.authorize(user_id=900000002, platform="android")
+        self.assertEqual(self.client.get("/v1/desktop/files").json()["items"], [])
+        denied = self.client.get(f"/v1/desktop/files/{uploaded['file_id']}")
+        self.assertEqual(denied.status_code, 404)
+
+    def test_upload_over_20_mb_is_rejected(self):
+        self.authorize()
+        response = self.client.post(
+            "/v1/desktop/files/send",
+            content=b"x" * (20 * 1024 * 1024 + 1),
+            headers={"Content-Type": "application/octet-stream", "X-File-Name": "large.bin"},
+        )
+        self.assertEqual(response.status_code, 413)
 
 
 if __name__ == "__main__":

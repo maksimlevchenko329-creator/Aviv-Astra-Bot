@@ -162,7 +162,8 @@ def can_link_device(user_id: int) -> bool:
 
 def create_desktop_pairing(device_name: str = "Windows PC") -> dict:
     """Create an opaque polling secret and a Telegram deep-link code."""
-    code = secrets.token_urlsafe(24)
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    code = "".join(secrets.choice(alphabet) for _ in range(32))
     poll_token = secrets.token_urlsafe(32)
     now = datetime.now(timezone.utc)
     expires = (now + timedelta(minutes=DESKTOP_PAIRING_TTL_MINUTES)).isoformat()

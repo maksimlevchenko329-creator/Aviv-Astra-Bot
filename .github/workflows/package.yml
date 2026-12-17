@@ -28,7 +28,7 @@ jobs:
           fi
           ARCHIVE="Aviv-Astra-Bot-v${VERSION}.zip"
           zip -r "$RUNNER_TEMP/$ARCHIVE" . \
-            -x ".git/*" ".github/*" "data" "data/*" ".env" "*/__pycache__/*" "*.pyc"
+            -x ".git/*" ".github/*" "data" "data/*" ".env*" "*/.env*" "__pycache__/*" "*/__pycache__/*" "*.pyc"
           echo "archive_name=$ARCHIVE" >> "$GITHUB_OUTPUT"
           echo "archive_path=$RUNNER_TEMP/$ARCHIVE" >> "$GITHUB_OUTPUT"
       - name: Publish bot ZIP prerelease

@@ -35,8 +35,8 @@ jobs:
         if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/') }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: bot-v3.19.104-build-${{ github.run_number }}
-          name: Aviv Astra Bot 3.19.104 · build ${{ github.run_number }}
+          tag_name: bot-v3.19.105-build-${{ github.run_number }}
+          name: Aviv Astra Bot 3.19.105 · build ${{ github.run_number }}
           prerelease: true
           generate_release_notes: false
           body: |
@@ -50,14 +50,14 @@ jobs:
         if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/') }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: bot-v3.19.104
-          name: Aviv Astra Bot 3.19.104
+          tag_name: bot-v3.19.105
+          name: Aviv Astra Bot 3.19.105
           prerelease: false
           draft: false
           make_latest: true
           generate_release_notes: false
           body: |
-            Стабильный пакет Telegram-бота Aviv Astra 3.19.104.
+            Стабильный пакет Telegram-бота Aviv Astra 3.19.105.
             Сборка из release-ветки: `${{ github.ref_name }}`
             Commit: `${{ github.sha }}`
 

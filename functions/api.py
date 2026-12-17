@@ -501,6 +501,81 @@ def conversation_messages(
     } for r in rows], "limit": limit, "offset": offset}
 
 
+@app.get("/v1/conversations/{connection_id}/{chat_id}/export")
+def export_conversation_page(
+    connection_id: str, chat_id: int, session: dict = Depends(current_session),
+    limit: int = Query(default=100, ge=1, le=500),
+    offset: int = Query(default=0, ge=0),
+):
+    """Return a page of messages with every retained revision and media metadata."""
+    with db() as conn:
+        connection = conn.execute(
+            "SELECT owner_user_id FROM business_connections WHERE connection_id=?",
+            (connection_id,),
+        ).fetchone()
+        if not connection or (
+            session["role"] != "owner" and connection["owner_user_id"] != session["user_id"]
+        ):
+            raise HTTPException(status_code=404, detail="Переписка не найдена.")
+        total = conn.execute(
+            "SELECT COUNT(*) FROM messages WHERE connection_id=? AND chat_id=?",
+            (connection_id, chat_id),
+        ).fetchone()[0]
+        rows = conn.execute("""
+            SELECT * FROM messages
+            WHERE connection_id=? AND chat_id=?
+            ORDER BY message_id DESC
+            LIMIT ? OFFSET ?
+        """, (connection_id, chat_id, limit, offset)).fetchall()
+        items = []
+        for row in rows:
+            versions = conn.execute("""
+                SELECT version_number, update_id, message_json, message_text,
+                       message_type, recorded_at
+                FROM message_versions
+                WHERE connection_id=? AND chat_id=? AND message_id=?
+                ORDER BY version_number ASC
+            """, (connection_id, chat_id, row["message_id"])).fetchall()
+            media = conn.execute("""
+                SELECT version_number, media_type, file_name, mime_type,
+                       file_size, archived_at, cloud_deleted_at
+                FROM media_files
+                WHERE connection_id=? AND chat_id=? AND message_id=?
+                ORDER BY version_number ASC
+            """, (connection_id, chat_id, row["message_id"])).fetchall()
+            items.append({
+                "message_id": row["message_id"],
+                "sender_id": row["sender_id"],
+                "sender_username": row["sender_username"],
+                "sender_name": row["sender_name"],
+                "chat_username": row["chat_username"],
+                "type": row["message_type"],
+                "text": row["current_text"],
+                "message": json.loads(row["current_json"] or "{}"),
+                "version_count": row["version_count"],
+                "is_deleted": bool(row["is_deleted"]),
+                "created_at": row["created_at"],
+                "updated_at": row["updated_at"],
+                "deleted_at": row["deleted_at"] if "deleted_at" in row.keys() else None,
+                "versions": [{
+                    "version": version["version_number"],
+                    "update_id": version["update_id"],
+                    "text": version["message_text"],
+                    "type": version["message_type"],
+                    "recorded_at": version["recorded_at"],
+                    "message": json.loads(version["message_json"] or "{}"),
+                } for version in versions],
+                "media": [dict(media_row) for media_row in media],
+            })
+    return {
+        "items": items,
+        "total": total,
+        "limit": limit,
+        "offset": offset,
+        "has_more": offset + len(items) < total,
+    }
+
+
 @app.get("/v1/media/{connection_id}/{chat_id}/{message_id}")
 def message_media(
     connection_id: str, chat_id: int, message_id: int,

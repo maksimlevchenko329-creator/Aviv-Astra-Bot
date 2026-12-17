@@ -51,21 +51,21 @@ async def api_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
     url = get_public_url()
     if not url:
         await message.reply_text(
-            "⏳ <b>HTTPS API</b>\\nПубличный адрес Cloudflare Quick Tunnel пока не получен. "
+            "⏳ <b>HTTPS API</b>\nПубличный адрес Cloudflare Quick Tunnel пока не получен. "
             "Повтори /api чуть позже."
         )
         return
     ready = await asyncio.to_thread(is_public_api_ready, url)
     if ready:
         response = (
-            "🔐 <b>HTTPS API · ПРОВЕРЕН</b>\\n"
-            f"<code>{url}</code>\\n"
+            "🔐 <b>HTTPS API · ПРОВЕРЕН</b>\n"
+            f"<code>{url}</code>\n"
             "✅ DNS, HTTPS и /v1/health сейчас отвечают корректно."
         )
     else:
         response = (
-            "⚠️ <b>HTTPS API · НЕ ПРОВЕРЕН</b>\\n"
-            f"<code>{url}</code>\\n"
+            "⚠️ <b>HTTPS API · НЕ ПРОВЕРЕН</b>\n"
+            f"<code>{url}</code>\n"
             "Адрес получен от Cloudflare, но проверка DNS/HTTPS или /v1/health не прошла. "
             "Он может быть ещё не опубликован в DNS или временно недоступен. "
             "Используй его только после успешной проверки."

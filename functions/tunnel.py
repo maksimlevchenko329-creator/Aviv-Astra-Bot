@@ -143,6 +143,18 @@ def start_quick_tunnel(port: int, api_enabled: bool = True) -> None:
         logger.exception("Could not start Cloudflare Quick Tunnel; the Telegram bot will continue.")
 
 
+def get_public_url() -> str | None:
+    """Return latest Cloudflare hostname even before public readiness verification."""
+    with _lock:
+        return _public_url
+
+
+def is_public_api_ready(base_url: str | None = None) -> bool:
+    """Check current public endpoint without waiting for the startup retry loop."""
+    url = base_url or get_public_url()
+    return bool(url and _probe_public_api(url))
+
+
 def _probe_public_api(base_url: str) -> bool:
     """Return true only when public DNS, TLS, the tunnel and API health all work."""
     request = urllib.request.Request(

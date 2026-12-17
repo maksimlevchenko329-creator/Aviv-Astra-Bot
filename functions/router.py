@@ -37,6 +37,42 @@ async def linkapp(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 
+async def api_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    """Show the current Quick Tunnel URL and its live verification state."""
+    message = update.effective_message
+    user = update.effective_user
+    if message is None or user is None or not await gate(update, context):
+        return
+    if not is_owner(user.id):
+        await message.reply_text("⛔ Команда доступна только владельцу.")
+        return
+    import asyncio
+    from functions.tunnel import get_public_url, is_public_api_ready
+    url = get_public_url()
+    if not url:
+        await message.reply_text(
+            "⏳ <b>HTTPS API</b>\nПубличный адрес Cloudflare Quick Tunnel пока не получен. "
+            "Повтори /api чуть позже."
+        )
+        return
+    ready = await asyncio.to_thread(is_public_api_ready, url)
+    if ready:
+        response = (
+            "🔐 <b>HTTPS API · ПРОВЕРЕН</b>\n"
+            f"<code>{url}</code>\n"
+            "✅ DNS, HTTPS и /v1/health сейчас отвечают корректно."
+        )
+    else:
+        response = (
+            "⚠️ <b>HTTPS API · НЕ ПРОВЕРЕН</b>\n"
+            f"<code>{url}</code>\n"
+            "Адрес получен от Cloudflare, но проверка DNS/HTTPS или /v1/health не прошла. "
+            "Он может быть ещё не опубликован в DNS или временно недоступен. "
+            "Используй его только после успешной проверки."
+        )
+    await message.reply_text(response)
+
+
 async def connections(update, context):
     if not await gate(update, context):
         return
@@ -109,7 +145,7 @@ COMMANDS = {
     "about": about, "secretary": secretary, "id": _id, "linkapp": linkapp,
     "pending": pending_command, "users": users_command, "restrict": restrict_command,
     "unrestrict": unrestrict_command, "blacklist": blocklist_command, "pupi": pupi_command,
-    "connections": connections, "logger": logger_command, "stats": stats_command,
+    "connections": connections, "logger": logger_command, "stats": stats_command, "api": api_command,
 }
 
 

@@ -21,7 +21,7 @@ jobs:
       - name: Package bot
         id: package
         run: |
-          VERSION="$(sed -n 's/^PROJECT_VERSION = os.getenv("\([^"]*\)").*/\1/p' config.py)"
+          VERSION="$(sed -n 's/^PROJECT_VERSION = os.getenv("PROJECT_VERSION", "\([^"]*\)").*/\1/p' config.py)"
           if [ -z "$VERSION" ]; then
             echo "Could not read PROJECT_VERSION from config.py" >&2
             exit 1

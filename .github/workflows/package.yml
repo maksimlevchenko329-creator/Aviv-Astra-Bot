@@ -2,11 +2,11 @@ name: Bot ZIP
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**", "release/**"]
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   package:
@@ -28,12 +28,40 @@ jobs:
           fi
           ARCHIVE="Aviv-Astra-Bot-v${VERSION}.zip"
           zip -r "$RUNNER_TEMP/$ARCHIVE" . \
-            -x ".git/*" ".github/*" "data/*" ".env" "*/__pycache__/*" "*.pyc"
+            -x ".git/*" ".github/*" "data" "data/*" ".env" "*/__pycache__/*" "*.pyc"
           echo "archive_name=$ARCHIVE" >> "$GITHUB_OUTPUT"
           echo "archive_path=$RUNNER_TEMP/$ARCHIVE" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
+      - name: Publish bot ZIP prerelease
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/') }}
+        uses: softprops/action-gh-release@v2
         with:
-          name: ${{ steps.package.outputs.archive_name }}
-          path: ${{ steps.package.outputs.archive_path }}
-          if-no-files-found: error
-          retention-days: 14
+          tag_name: bot-v3.19.104-build-${{ github.run_number }}
+          name: Aviv Astra Bot 3.19.104 · build ${{ github.run_number }}
+          prerelease: true
+          generate_release_notes: false
+          body: |
+            Предварительный ZIP Telegram-бота Aviv Astra.
+            Ветка: `${{ github.ref_name }}`
+            Commit: `${{ github.sha }}`
+          files: ${{ steps.package.outputs.archive_path }}
+          fail_on_unmatched_files: true
+
+      - name: Publish stable bot ZIP
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: bot-v3.19.104
+          name: Aviv Astra Bot 3.19.104
+          prerelease: false
+          draft: false
+          make_latest: true
+          generate_release_notes: false
+          body: |
+            Стабильный пакет Telegram-бота Aviv Astra 3.19.104.
+            Сборка из release-ветки: `${{ github.ref_name }}`
+            Commit: `${{ github.sha }}`
+
+            Перед публикацией клиентских релизов пакет необходимо развернуть в Kerit Cloud и проверить Desktop pairing и передачу файлов.
+          files: ${{ steps.package.outputs.archive_path }}
+          fail_on_unmatched_files: true
+          overwrite_files: true

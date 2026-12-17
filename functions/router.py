@@ -8,7 +8,7 @@ from functions.registration import start_registration, handle_registration_messa
 from functions.user import start, menu, profile, help_command, settings_command, status_command, ping, about, secretary
 from functions.admin import pending_command, users_command, restrict_command, unrestrict_command, blocklist_command, pupi_command
 from functions.logger import handle_update as handle_business_update
-from functions.app_auth import create_pairing_code
+from functions.app_auth import create_pairing_code, approve_desktop_pairing, can_link_device
 
 
 async def _id(update, context):
@@ -74,8 +74,37 @@ async def stats_command(update, context):
     await logger_command(update, context)
 
 
+async def start_router(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+    message = update.effective_message
+    if user is None or message is None or message.chat.type != "private":
+        return
+    payload = context.args[0].strip() if context.args else ""
+    if not payload:
+        await start(update, context)
+        return
+    if payload == "link_pc":
+        if not can_link_device(user.id):
+            await message.reply_text("⛔ Привязка PC доступна только владельцу и одобренным пользователям.")
+            return
+        context.user_data["awaiting_desktop_pairing_code"] = True
+        await message.reply_text(
+            "🖥 <b>РУЧНАЯ ПРИВЯЗКА ПК</b>\n━━━━━━━━━━━━━━━━━━\n"
+            "Введи код, который отображается на экране Aviv Astra Desktop.\n"
+            "Код действует 5 минут и используется один раз."
+        )
+        return
+    if not approve_desktop_pairing(payload, user.id):
+        await message.reply_text("⚠️ Код привязки недействителен, уже использован или истёк. Создай новый QR-код на компьютере.")
+        return
+    await message.reply_text(
+        "✅ <b>КОМПЬЮТЕР ПРИВЯЗАН</b>\n━━━━━━━━━━━━━━━━━━\n"
+        "Aviv Astra Desktop получил разрешение на подключение. Можешь вернуться к компьютеру."
+    )
+
+
 COMMANDS = {
-    "start": start, "menu": menu, "profile": profile, "help": help_command, "settings": settings_command,
+    "start": start_router, "menu": menu, "profile": profile, "help": help_command, "settings": settings_command,
     "register": start_registration, "status": status_command, "ping": ping,
     "about": about, "secretary": secretary, "id": _id, "linkapp": linkapp,
     "pending": pending_command, "users": users_command, "restrict": restrict_command,
@@ -110,6 +139,16 @@ async def handle_message(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     text = message.text.strip()
+    if context.user_data.get("awaiting_desktop_pairing_code") and not text.startswith("/"):
+        context.user_data.pop("awaiting_desktop_pairing_code", None)
+        if approve_desktop_pairing(text, user.id):
+            await message.reply_text(
+                "✅ <b>КОМПЬЮТЕР ПРИВЯЗАН</b>\n━━━━━━━━━━━━━━━━━━\n"
+                "Aviv Astra Desktop получил разрешение на подключение. Можешь вернуться к компьютеру."
+            )
+        else:
+            await message.reply_text("⚠️ Код неверный или уже истёк. Проверь код на компьютере и создай новый запрос.")
+        return
     if text.startswith("/"):
         return
 

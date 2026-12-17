@@ -1,20 +1,20 @@
 # 🌌 Aviv Astra
 
-**Project version:** 2.14.49  
+**Project version:** 3.19.104  
 **Runtime:** Python 3.12 / python-telegram-bot 22.8  
 **Hosting target:** Kerit Cloud
 
-Aviv Astra is a Telegram assistant with registration approval, access moderation, a Chat Automation Secretary, an authenticated management API, and a companion Android application. The bot and Android app always use one shared project version.
+Aviv Astra is a Telegram assistant with registration approval, access moderation, a Chat Automation Secretary, an authenticated management API, and a companion Android application. The bot, Android app and Windows Desktop client always use one shared project version.
 
 ## Deployment
 
 1. Use Python 3.12.
-2. Upload the contents of the verified bot ZIP or deploy the repository.
+2. Upload the contents of the verified bot ZIP or deploy the repository. After the release branch is built, the stable package is published as `bot-v3.19.104` in GitHub Releases; upload that ZIP to Kerit Cloud.
 3. Set the start command to `python -u main.py`.
 4. Configure these environment variables in the hosting panel:
    - `BOT_TOKEN` - token from @BotFather.
    - `OWNER_USER_IDS` - comma-separated Telegram IDs of owners.
-   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `2.14.49`.
+   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `3.19.104`.
    - `DB_PATH` - optional SQLite path; default `data/aviv_astra.sqlite3`.
    - `MEDIA_DIR` - temporary cloud media staging directory; default `data/media`.
    - `LOG_LEVEL` - optional logging level; default `INFO`.
@@ -35,10 +35,20 @@ Pairing codes are single-use and expire after five minutes. App session tokens a
 
 Cloudflare Quick Tunnels are intended for testing and development. They have no uptime guarantee, and their hostname changes when a new tunnel is created. After a bot restart, update the API URL in the app if it changed.
 
+## Windows Desktop pairing
+
+The Windows client requests a short-lived pairing challenge from `POST /v1/desktop/pairing`. Its QR code contains `https://t.me/AvivAstra_bot?start=UNIQUE_CODE`. Opening the link in the bot approves the pending PC for the Telegram account, after which the desktop client polls `POST /v1/desktop/pairing/poll` using a separate secret that is never placed in the QR code.
+
+Manual fallback: open `https://t.me/AvivAstra_bot?start=link_pc` on the phone, enter the uppercase code shown by the PC, and the same pending challenge is approved. QR/manual codes are single-use and expire after five minutes. Only owners and approved accounts may approve a PC. Desktop sessions are tagged as `desktop`; existing Android pairing through `/linkapp` and `/v1/auth/exchange` remains supported.
+
 ## API endpoints
 
 - `GET /v1/health` - public health check.
-- `POST /v1/auth/exchange` - exchange a one-time pairing code.
+- `POST /v1/auth/exchange` - exchange a one-time Android pairing code.
+- `POST /v1/desktop/pairing` and `POST /v1/desktop/pairing/poll` - create and complete a phone-approved Windows pairing.
+- `POST /v1/desktop/files/send` - stores one file from an authenticated Desktop session (up to 20 MB) in temporary server storage for seven days.
+- `GET /v1/desktop/files` - lists unexpired files belonging to the authenticated Telegram account.
+- `GET /v1/desktop/files/{file_id}` - downloads a file only for a session belonging to its owner account. Expired files are removed by the hourly cleanup worker.
 - `GET /v1/auth/me` - inspect the current app session.
 - `POST /v1/auth/revoke` - revoke the current app session.
 - `GET /v1/overview` - management summary.

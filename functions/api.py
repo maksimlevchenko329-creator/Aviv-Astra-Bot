@@ -1,3 +1,5 @@
+import asyncio
+import hashlib
 import json
 import mimetypes
 import logging
@@ -6,13 +8,17 @@ import threading
 import urllib.request
 import urllib.parse
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 import uvicorn
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Response
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from functions.app_auth import exchange_pairing_code, get_app_session, revoke_app_session
+from functions.app_auth import (
+    exchange_pairing_code, get_app_session, revoke_app_session,
+    create_desktop_pairing, poll_desktop_pairing,
+)
 from functions.database import db
 from config import BOT_TOKEN, MEDIA_DIR
 
@@ -33,6 +39,14 @@ app = FastAPI(
 class PairingExchange(BaseModel):
     code: str = Field(min_length=12, max_length=32)
     device_name: str = Field(default="Android device", max_length=80)
+
+
+class DesktopPairingCreate(BaseModel):
+    device_name: str = Field(default="Windows PC", min_length=1, max_length=80)
+
+
+class DesktopPairingPoll(BaseModel):
+    poll_token: str = Field(min_length=32, max_length=128)
 
 
 class MediaArchiveAck(BaseModel):
@@ -59,6 +73,140 @@ def require_owner(session: dict = Depends(current_session)) -> dict:
     return session
 
 
+@app.post("/v1/desktop/files/send")
+async def desktop_send_file(
+    request: Request,
+    session: dict = Depends(current_session),
+):
+    """Store a Desktop upload for seven days so the paired Android app can download it."""
+    if session.get("platform") != "desktop":
+        raise HTTPException(status_code=403, detail="Desktop session required")
+
+    max_size = 20 * 1024 * 1024
+    try:
+        declared_size = int(request.headers.get("content-length", "0"))
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Invalid content length")
+    if declared_size > max_size:
+        raise HTTPException(status_code=413, detail="File exceeds the 20 MB limit")
+
+    chunks = []
+    received_size = 0
+    async for chunk in request.stream():
+        received_size += len(chunk)
+        if received_size > max_size:
+            raise HTTPException(status_code=413, detail="File exceeds the 20 MB limit")
+        chunks.append(chunk)
+    file_bytes = b"".join(chunks)
+    if not file_bytes:
+        raise HTTPException(status_code=400, detail="Empty file")
+
+    raw_name = urllib.parse.unquote(request.headers.get("x-file-name", "")).strip()
+    file_name = os.path.basename(raw_name.replace("\\", "/")).replace('"', "_").strip()
+    if not file_name or file_name in {".", ".."} or len(file_name) > 180:
+        raise HTTPException(status_code=400, detail="Invalid file name")
+    if any(ord(char) < 32 or ord(char) == 127 for char in file_name):
+        raise HTTPException(status_code=400, detail="Invalid file name")
+
+    mime_type = (request.headers.get("content-type") or "application/octet-stream").split(";", 1)[0].strip()
+    if not mime_type or "/" not in mime_type or any(char.isspace() or char in {'"', "\\"} for char in mime_type):
+        mime_type = "application/octet-stream"
+
+    from functions.media_retention import cleanup_expired_media
+    cleanup_expired_media()
+    now = datetime.now(timezone.utc)
+    expires_at = (now + timedelta(days=7)).isoformat()
+    file_id = uuid4().hex
+    user_id = int(session["user_id"])
+    relative_path = f"desktop_transfers/{user_id}/{file_id}.bin"
+    media_root = MEDIA_DIR.resolve()
+    target = (MEDIA_DIR / relative_path).resolve()
+    if not target.is_relative_to(media_root):
+        raise HTTPException(status_code=400, detail="Invalid storage path")
+
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_bytes(file_bytes)
+    digest = hashlib.sha256(file_bytes).hexdigest()
+    try:
+        with db() as conn:
+            conn.execute(
+                """INSERT INTO desktop_transfers(
+                    file_id, owner_user_id, uploaded_by_device, file_name, mime_type,
+                    file_size, sha256, relative_path, created_at, expires_at
+                ) VALUES(?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    file_id, user_id, (session.get("device_name") or "Windows PC")[:80],
+                    file_name, mime_type, len(file_bytes), digest, relative_path,
+                    now.isoformat(), expires_at,
+                ),
+            )
+    except Exception:
+        target.unlink(missing_ok=True)
+        raise
+
+    return {
+        "ok": True,
+        "file_id": file_id,
+        "file_name": file_name,
+        "mime_type": mime_type,
+        "file_size": len(file_bytes),
+        "sha256": digest,
+        "created_at": now.isoformat(),
+        "expires_at": expires_at,
+    }
+
+
+@app.get("/v1/desktop/files")
+def desktop_list_files(session: dict = Depends(current_session)):
+    """List unexpired transfers belonging only to the authenticated Telegram account."""
+    from functions.media_retention import cleanup_expired_media
+    cleanup_expired_media()
+    with db() as conn:
+        rows = conn.execute(
+            """SELECT file_id, file_name, mime_type, file_size, sha256,
+                      uploaded_by_device, created_at, expires_at
+               FROM desktop_transfers
+               WHERE owner_user_id=? AND expires_at>?
+               ORDER BY created_at DESC""",
+            (int(session["user_id"]), datetime.now(timezone.utc).isoformat()),
+        ).fetchall()
+    return {"items": [dict(row) for row in rows]}
+
+
+@app.get("/v1/desktop/files/{file_id}")
+def desktop_download_file(file_id: str, session: dict = Depends(current_session)):
+    """Download a transfer only from the same Telegram account that uploaded it."""
+    if len(file_id) != 32 or any(char not in "0123456789abcdef" for char in file_id.lower()):
+        raise HTTPException(status_code=404, detail="Файл не найден.")
+    with db() as conn:
+        row = conn.execute(
+            """SELECT file_name, mime_type, relative_path, expires_at
+               FROM desktop_transfers WHERE file_id=? AND owner_user_id=?""",
+            (file_id, int(session["user_id"])),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Файл не найден.")
+    try:
+        expires = datetime.fromisoformat(row["expires_at"])
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Файл не найден.")
+    if expires <= datetime.now(timezone.utc):
+        from functions.media_retention import cleanup_expired_media
+        cleanup_expired_media()
+        raise HTTPException(status_code=410, detail="Срок хранения файла истёк.")
+    media_root = MEDIA_DIR.resolve()
+    stored_file = (MEDIA_DIR / row["relative_path"]).resolve()
+    if not stored_file.is_relative_to(media_root) or not stored_file.is_file():
+        raise HTTPException(status_code=404, detail="Файл больше недоступен.")
+    return FileResponse(
+        path=stored_file,
+        media_type=row["mime_type"] or "application/octet-stream",
+        filename=row["file_name"],
+        content_disposition_type="attachment",
+        headers={"Cache-Control": "private, no-store"},
+    )
+
+
 @app.get("/v1/health")
 def health():
     return {
@@ -82,6 +230,26 @@ def auth_exchange(payload: PairingExchange):
         "expires_at": account["expires_at"],
         "account": {"user_id": account["user_id"], "role": account["role"]},
     }
+
+
+@app.post("/v1/desktop/pairing")
+def desktop_pairing_create(payload: DesktopPairingCreate):
+    challenge = create_desktop_pairing(payload.device_name)
+    return {
+        "pairing_code": challenge["code"],
+        "telegram_url": "https://t.me/AvivAstra_bot?start=" + challenge["code"],
+        "poll_token": challenge["poll_token"],
+        "expires_at": challenge["expires_at"],
+        "poll_interval_seconds": 2,
+    }
+
+
+@app.post("/v1/desktop/pairing/poll")
+def desktop_pairing_poll(payload: DesktopPairingPoll):
+    result = poll_desktop_pairing(payload.poll_token)
+    if result is None:
+        raise HTTPException(status_code=404, detail="Pairing request expired, consumed, or unknown")
+    return result
 
 
 @app.get("/v1/auth/me")

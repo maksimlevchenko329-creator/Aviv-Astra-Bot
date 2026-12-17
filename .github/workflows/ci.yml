@@ -42,7 +42,7 @@ jobs:
 
           root = Path.cwd()
           output = f"Aviv-Astra-v{PROJECT_VERSION}.zip"
-          excluded_dirs = {".git", ".github", ".venv", "venv", "__pycache__"}
+          excluded_dirs = {".git", ".github", ".venv", "venv", "data", "__pycache__"}
           excluded_names = {".env", output}
           included = []
 

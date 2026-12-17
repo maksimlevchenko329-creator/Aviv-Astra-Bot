@@ -24,4 +24,15 @@ def cleanup_expired_media(now: datetime | None = None) -> int:
                 UPDATE media_files SET cloud_deleted_at=?
                 WHERE connection_id=? AND chat_id=? AND message_id=? AND version_number=?
             """, (stamp, row["connection_id"], row["chat_id"], row["message_id"], row["version_number"]))
+    with db() as conn:
+        transfers = conn.execute(
+            "SELECT file_id, relative_path FROM desktop_transfers WHERE expires_at <= ?",
+            (stamp,),
+        ).fetchall()
+        for row in transfers:
+            path = (MEDIA_DIR / row["relative_path"]).resolve()
+            if path.is_relative_to(root) and path.is_file():
+                path.unlink()
+                removed += 1
+            conn.execute("DELETE FROM desktop_transfers WHERE file_id=?", (row["file_id"],))
     return removed

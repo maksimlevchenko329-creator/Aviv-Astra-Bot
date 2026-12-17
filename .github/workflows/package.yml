@@ -21,7 +21,7 @@ jobs:
       - name: Package bot
         id: package
         run: |
-          VERSION="$(sed -n 's/^PROJECT_VERSION = os.getenv("PROJECT_VERSION", "\([^"]*\)").*/\1/p' config.py)"
+          VERSION="$(sed -n 's/^PROJECT_VERSION = os.getenv("\([^"]*\)").*/\1/p' config.py)"
           if [ -z "$VERSION" ]; then
             echo "Could not read PROJECT_VERSION from config.py" >&2
             exit 1
@@ -29,14 +29,15 @@ jobs:
           ARCHIVE="Aviv-Astra-Bot-v${VERSION}.zip"
           zip -r "$RUNNER_TEMP/$ARCHIVE" . \
             -x ".git/*" ".github/*" "data" "data/*" ".env*" "*/.env*" "__pycache__/*" "*/__pycache__/*" "*.pyc"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "archive_name=$ARCHIVE" >> "$GITHUB_OUTPUT"
           echo "archive_path=$RUNNER_TEMP/$ARCHIVE" >> "$GITHUB_OUTPUT"
       - name: Publish bot ZIP prerelease
         if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/') }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: bot-v3.19.105-build-${{ github.run_number }}
-          name: Aviv Astra Bot 3.19.105 · build ${{ github.run_number }}
+          tag_name: bot-v${{ steps.package.outputs.version }}-build-${{ github.run_number }}
+          name: Aviv Astra Bot ${{ steps.package.outputs.version }} · build ${{ github.run_number }}
           prerelease: true
           generate_release_notes: false
           body: |
@@ -47,17 +48,17 @@ jobs:
           fail_on_unmatched_files: true
 
       - name: Publish stable bot ZIP
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release/3.19.105' }}
+        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release/3.19.106' }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: bot-v3.19.105
-          name: Aviv Astra Bot 3.19.105
+          tag_name: bot-v3.19.106
+          name: Aviv Astra Bot 3.19.106
           prerelease: false
           draft: false
           make_latest: true
           generate_release_notes: false
           body: |
-            Стабильный пакет Telegram-бота Aviv Astra 3.19.105.
+            Стабильный пакет Telegram-бота Aviv Astra 3.19.106.
             Сборка из release-ветки: `${{ github.ref_name }}`
             Commit: `${{ github.sha }}`
 

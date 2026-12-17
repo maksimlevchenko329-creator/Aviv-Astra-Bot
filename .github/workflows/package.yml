@@ -66,3 +66,5 @@ jobs:
           files: ${{ steps.package.outputs.archive_path }}
           fail_on_unmatched_files: true
           overwrite_files: true
+
+# Stable release branch: 3.19.107

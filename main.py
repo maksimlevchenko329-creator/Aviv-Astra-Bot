@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 import time
 from datetime import datetime, timezone
 
@@ -52,10 +53,33 @@ def format_uptime(seconds: float) -> str:
     return " ".join(parts)
 
 
+async def notify_tunnel_ready(app: Application) -> None:
+    """Notify owners only after the public hostname and API health endpoint work."""
+    tunnel_url = await asyncio.to_thread(wait_for_public_url, 900.0, 5.0)
+    if tunnel_url:
+        message = (
+            "🔐 <b>ПУБЛИЧНЫЙ HTTPS API ПРОВЕРЕН</b>\n"
+            f"<code>{tunnel_url}</code>\n"
+            "✅ DNS разрешается, TLS установлен, /v1/health отвечает корректно.\n"
+            "<i>Адрес временный и изменится после перезапуска туннеля.</i>"
+        )
+    else:
+        message = (
+            "⚠️ <b>HTTPS API НЕ ПОДТВЕРЖДЁН</b>\n"
+            "Cloudflare выдал адрес, но публичный DNS/HTTPS и /v1/health "
+            "не прошли проверку за 15 минут. Адрес не отправлен, чтобы "
+            "приложение не подключалось к неработающему хосту. Проверь логи туннеля."
+        )
+    for owner_id in OWNER_USER_IDS:
+        try:
+            await app.bot.send_message(chat_id=owner_id, text=message)
+        except Exception:
+            logger.exception("Could not send tunnel readiness notification to owner %s.", owner_id)
+
+
 async def notify_owners_online(app: Application) -> None:
     app.bot_data["started_monotonic"] = time.monotonic()
     started_at = datetime.now(timezone.utc).strftime("%d.%m.%Y %H:%M:%S UTC")
-    tunnel_url = await asyncio.to_thread(wait_for_public_url, 45.0)
     message = (
         f"🌌 <b>{APP_NAME}</b>\n"
         f"🚀 Версия проекта: <code>v{PROJECT_VERSION}</code>\n"
@@ -64,17 +88,20 @@ async def notify_owners_online(app: Application) -> None:
         f"🕒 Время запуска: <code>{started_at}</code>\n"
         "⚙️ Режим: <code>Long Polling</code>"
     )
-    if tunnel_url:
+    tunnel_enabled = os.getenv("CLOUDFLARE_TUNNEL_ENABLED", "1").strip().lower() not in {
+        "0", "false", "no", "off"
+    }
+    if API_ENABLED and tunnel_enabled:
         message += (
-            "\n\n🔐 <b>HTTPS API готов</b>"
-            f"\n<code>{tunnel_url}</code>"
-            "\n<i>Адрес временный и может измениться после перезапуска.</i>"
+            "\n\n⏳ <b>Проверка HTTPS API</b>"
+            "\nПроверяю публичный DNS, TLS и /v1/health. "
+            "Адрес будет отправлен только после успешной проверки."
         )
+    elif not API_ENABLED:
+        message += "\n\nℹ️ <b>Management API отключён.</b>"
     else:
-        message += (
-            "\n\n⚠️ <b>HTTPS-туннель пока не готов.</b>"
-            "\nПроверь логи Kerit: cloudflared должен запуститься и получить trycloudflare.com URL."
-        )
+        message += "\n\nℹ️ <b>Cloudflare Tunnel отключён настройкой.</b>"
+
     for owner_id in OWNER_USER_IDS:
         try:
             await app.bot.send_message(chat_id=owner_id, text=message)
@@ -84,6 +111,9 @@ async def notify_owners_online(app: Application) -> None:
                 "The owner must open the bot chat and press /start first.",
                 owner_id
             )
+
+    if API_ENABLED and tunnel_enabled:
+        app.create_task(notify_tunnel_ready(app), name="notify-public-tunnel-readiness")
 
 
 def main():

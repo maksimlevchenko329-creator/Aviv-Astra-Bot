@@ -45,3 +45,23 @@ jobs:
             Commit: `${{ github.sha }}`
           files: ${{ steps.package.outputs.archive_path }}
           fail_on_unmatched_files: true
+
+      - name: Publish stable bot ZIP
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/') }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: bot-v3.19.104
+          name: Aviv Astra Bot 3.19.104
+          prerelease: false
+          draft: false
+          make_latest: false
+          generate_release_notes: false
+          body: |
+            Стабильный пакет Telegram-бота Aviv Astra 3.19.104.
+            Сборка из release-ветки: `${{ github.ref_name }}`
+            Commit: `${{ github.sha }}`
+
+            Перед публикацией клиентских релизов пакет необходимо развернуть в Kerit Cloud и проверить Desktop pairing и передачу файлов.
+          files: ${{ steps.package.outputs.archive_path }}
+          fail_on_unmatched_files: true
+          overwrite_files: true

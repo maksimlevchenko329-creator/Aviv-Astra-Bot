@@ -4,12 +4,15 @@ The connector binary is downloaded from an official, version-pinned Cloudflare
 release and checked against its published SHA-256 before execution.
 """
 import hashlib
+import json
 import logging
 import os
 import platform
 import re
 import subprocess
 import threading
+import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -107,7 +110,7 @@ def _consume_output(process: subprocess.Popen) -> None:
 
 def start_quick_tunnel(port: int, api_enabled: bool = True) -> None:
     """Start a temporary HTTPS endpoint forwarding to the local API."""
-    global _process
+    global _process, _public_url
     if not api_enabled:
         logger.info("Cloudflare Tunnel skipped because the management API is disabled.")
         return
@@ -118,6 +121,9 @@ def start_quick_tunnel(port: int, api_enabled: bool = True) -> None:
         return
     try:
         binary = _binary_path()
+        with _lock:
+            _public_url = None
+            _url_ready.clear()
         _process = subprocess.Popen(
             [
                 str(binary), "tunnel", "--no-autoupdate",
@@ -137,9 +143,57 @@ def start_quick_tunnel(port: int, api_enabled: bool = True) -> None:
         logger.exception("Could not start Cloudflare Quick Tunnel; the Telegram bot will continue.")
 
 
-def wait_for_public_url(timeout: float = 45.0) -> str | None:
-    """Wait briefly for Cloudflare to assign the temporary HTTPS hostname."""
-    if _url_ready.wait(max(0.0, timeout)):
-        with _lock:
-            return _public_url
+def _probe_public_api(base_url: str) -> bool:
+    """Return true only when public DNS, TLS, the tunnel and API health all work."""
+    request = urllib.request.Request(
+        base_url.rstrip("/") + "/v1/health",
+        headers={
+            "Accept": "application/json",
+            "Cache-Control": "no-cache, no-store",
+            "User-Agent": "Aviv-Astra-Tunnel-Readiness/1",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            if response.status != 200:
+                return False
+            payload = json.loads(response.read().decode("utf-8"))
+            return payload.get("ok") is True and payload.get("service") == "aviv-astra-api"
+    except (OSError, urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError) as error:
+        logger.debug("Public API readiness probe failed for %s: %s", base_url, error)
+        return False
+
+
+def wait_for_public_url(timeout: float = 900.0, retry_interval: float = 5.0) -> str | None:
+    """Wait for the hostname and verify public DNS, HTTPS and /v1/health before returning it.
+
+    Quick Tunnel DNS publication can be delayed after cloudflared prints its URL.
+    Never expose an unverified hostname to the owner or mobile/desktop clients.
+    """
+    deadline = time.monotonic() + max(0.0, timeout)
+    while not _url_ready.is_set():
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            logger.error("Cloudflare did not assign a Quick Tunnel hostname before timeout.")
+            return None
+        _url_ready.wait(min(0.5, remaining))
+
+    with _lock:
+        base_url = _public_url
+    if not base_url:
+        return None
+
+    logger.info("Quick Tunnel hostname received; checking public DNS, HTTPS and /v1/health.")
+    next_status_log = time.monotonic()
+    while time.monotonic() < deadline:
+        if _probe_public_api(base_url):
+            logger.info("Public HTTPS API readiness verified: DNS, TLS, tunnel and /v1/health passed.")
+            return base_url
+        now = time.monotonic()
+        if now >= next_status_log:
+            logger.warning("Quick Tunnel hostname is assigned but public API is not reachable yet; retrying.")
+            next_status_log = now + 30.0
+        time.sleep(min(max(0.1, retry_interval), max(0.0, deadline - time.monotonic())))
+
+    logger.error("Quick Tunnel public DNS/HTTPS API did not become ready within %.0f seconds.", timeout)
     return None

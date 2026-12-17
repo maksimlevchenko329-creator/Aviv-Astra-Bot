@@ -9,7 +9,7 @@ Aviv Astra is a Telegram assistant with registration approval, access moderation
 ## Deployment
 
 1. Use Python 3.12.
-2. Upload the contents of the verified bot ZIP or deploy the repository.
+2. Upload the contents of the verified bot ZIP or deploy the repository. After the release branch is built, the stable package is published as `bot-v3.19.104` in GitHub Releases; upload that ZIP to Kerit Cloud.
 3. Set the start command to `python -u main.py`.
 4. Configure these environment variables in the hosting panel:
    - `BOT_TOKEN` - token from @BotFather.

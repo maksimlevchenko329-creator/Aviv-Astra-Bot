@@ -48,17 +48,17 @@ jobs:
           fail_on_unmatched_files: true
 
       - name: Publish stable bot ZIP
-        if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/release/3.19.106' }}
+        if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/release/') }}
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: bot-v3.19.106
-          name: Aviv Astra Bot 3.19.106
+          tag_name: bot-v${{ steps.package.outputs.version }}
+          name: Aviv Astra Bot ${{ steps.package.outputs.version }}
           prerelease: false
           draft: false
           make_latest: true
           generate_release_notes: false
           body: |
-            Стабильный пакет Telegram-бота Aviv Astra 3.19.106.
+            Стабильный пакет Telegram-бота Aviv Astra ${{ steps.package.outputs.version }}.
             Сборка из release-ветки: `${{ github.ref_name }}`
             Commit: `${{ github.sha }}`
 

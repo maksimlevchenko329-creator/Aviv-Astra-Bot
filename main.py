@@ -60,19 +60,19 @@ async async def notify_tunnel_ready(app: Application) -> None:
         persistent_ready = await asyncio.to_thread(publish_origin_to_worker, tunnel_url)
         if persistent_ready:
             message = (
-                "🔐 <b>ПОСТОЯННЫЙ HTTPS API ОБНОВЛЁН</b>\\n"
-                "<code>https://aviv-astra-api.maksimlevchenko329.workers.dev</code>\\n"
+                "🔐 <b>ПОСТОЯННЫЙ HTTPS API ОБНОВЛЁН</b>\n"
+                "<code>https://aviv-astra-api.maksimlevchenko329.workers.dev</code>\n"
                 "✅ Адрес Quick Tunnel проверен и опубликован в Cloudflare Worker."
             )
         else:
             message = (
-                "⚠️ <b>ВРЕМЕННЫЙ HTTPS API РАБОТАЕТ</b>\\n"
-                f"<code>{tunnel_url}</code>\\n"
+                "⚠️ <b>ВРЕМЕННЫЙ HTTPS API РАБОТАЕТ</b>\n"
+                f"<code>{tunnel_url}</code>\n"
                 "❗ Постоянный адрес не обновлён. Проверь CLOUDFLARE_ORIGIN_UPDATE_SECRET."
             )
     else:
         message = (
-            "⚠️ <b>HTTPS API НЕ ПОДТВЕРЖДЁН</b>\\n"
+            "⚠️ <b>HTTPS API НЕ ПОДТВЕРЖДЁН</b>\n"
             "Cloudflare выдал адрес, но публичный DNS/HTTPS и /v1/health "
             "не прошли проверку за 15 минут. Адрес не опубликован."
         )

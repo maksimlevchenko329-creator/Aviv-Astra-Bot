@@ -188,7 +188,7 @@ def valid_public_tunnel_url(value: str) -> bool:
         parsed = __import__("urllib.parse", fromlist=["urlparse"]).urlparse(value)
         return (
             parsed.scheme == "https"
-            and bool(re.fullmatch(r"[a-z0-9-]+\\.trycloudflare\\.com", parsed.hostname or "", re.I))
+            and bool(re.fullmatch(r"[a-z0-9-]+\.trycloudflare\.com", parsed.hostname or "", re.I))
             and not parsed.username and not parsed.password and not parsed.port
             and parsed.path in ("", "/") and not parsed.query and not parsed.fragment
         )

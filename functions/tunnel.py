@@ -13,6 +13,7 @@ import subprocess
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -209,3 +210,49 @@ def wait_for_public_url(timeout: float = 900.0, retry_interval: float = 5.0) -> 
 
     logger.error("Quick Tunnel public DNS/HTTPS API did not become ready within %.0f seconds.", timeout)
     return None
+
+def publish_origin_to_worker(origin_url: str) -> bool:
+    """Publish a verified Quick Tunnel origin to the stable Aviv Astra Worker."""
+    worker_url = os.getenv("AVIV_ASTRA_WORKER_URL", "").strip().rstrip("/")
+    secret = os.getenv("ORIGIN_UPDATE_SECRET", "").strip()
+    if not worker_url or not secret:
+        logger.warning(
+            "Stable Worker publishing is not configured; set AVIV_ASTRA_WORKER_URL "
+            "and ORIGIN_UPDATE_SECRET in the hosting environment."
+        )
+        return False
+    try:
+        parsed_worker = urllib.parse.urlparse(worker_url)
+        if (
+            parsed_worker.scheme != "https"
+            or not parsed_worker.hostname
+            or parsed_worker.username
+            or parsed_worker.password
+            or parsed_worker.query
+            or parsed_worker.fragment
+            or parsed_worker.path not in ("", "/")
+        ):
+            logger.error("AVIV_ASTRA_WORKER_URL must be a base HTTPS URL without a path.")
+            return False
+        payload = json.dumps({"url": origin_url}, separators=(",", ":")).encode("utf-8")
+        request = urllib.request.Request(
+            worker_url + "/_internal/origin",
+            data=payload,
+            headers={
+                "Authorization": "Bearer " + secret,
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "Aviv-Astra-Origin-Publisher/1",
+            },
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=15) as response:
+            result = json.loads(response.read().decode("utf-8"))
+            if response.status == 200 and result.get("ok") is True:
+                logger.info("Verified Quick Tunnel origin published to the stable Worker.")
+                return True
+            logger.error("Stable Worker rejected the origin update (HTTP %s).", response.status)
+    except Exception as error:
+        logger.warning("Could not publish Quick Tunnel origin to stable Worker: %s", error)
+    return False
+

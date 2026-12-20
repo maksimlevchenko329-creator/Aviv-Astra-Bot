@@ -54,7 +54,7 @@ def format_uptime(seconds: float) -> str:
 
 
 async def notify_tunnel_ready(app: Application) -> None:
-    """Notify owners only after the public hostname and API health endpoint work."""
+    """Verify Quick Tunnel and publish it to the persistent Cloudflare Worker."""
     tunnel_url = await asyncio.to_thread(wait_for_public_url, 900.0, 5.0)
     if tunnel_url:
         persistent_ready = await asyncio.to_thread(publish_origin_to_worker, tunnel_url)
@@ -72,6 +72,10 @@ async def notify_tunnel_ready(app: Application) -> None:
             )
     else:
         message = (
+            "⚠️ <b>HTTPS API НЕ ПОДТВЕРЖДЁН</b>\\n"
+            "Cloudflare выдал адрес, но публичный DNS/HTTPS и /v1/health "
+            "не прошли проверку за 15 минут. Адрес не опубликован."
+        )
     for owner_id in OWNER_USER_IDS:
         try:
             await app.bot.send_message(chat_id=owner_id, text=message)

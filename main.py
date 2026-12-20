@@ -53,7 +53,7 @@ def format_uptime(seconds: float) -> str:
     return " ".join(parts)
 
 
-async async def notify_tunnel_ready(app: Application) -> None:
+async def notify_tunnel_ready(app: Application) -> None:
     """Verify Quick Tunnel and publish it to the persistent Cloudflare Worker."""
     tunnel_url = await asyncio.to_thread(wait_for_public_url, 900.0, 5.0)
     if tunnel_url:

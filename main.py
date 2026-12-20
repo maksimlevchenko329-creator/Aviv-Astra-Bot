@@ -19,7 +19,7 @@ from functions.router import COMMANDS, handle_message, unknown_command
 from functions.user import handle_menu_callback
 from functions.logger import handle_update as handle_business_update
 from functions.api import API_ENABLED, API_PORT, start_api_server
-from functions.tunnel import start_quick_tunnel, wait_for_public_url
+from functions.tunnel import start_quick_tunnel, wait_for_public_url, publish_origin_to_worker
 
 logging.basicConfig(
     level=LOG_LEVEL,
@@ -57,19 +57,21 @@ async def notify_tunnel_ready(app: Application) -> None:
     """Notify owners only after the public hostname and API health endpoint work."""
     tunnel_url = await asyncio.to_thread(wait_for_public_url, 900.0, 5.0)
     if tunnel_url:
-        message = (
-            "🔐 <b>ПУБЛИЧНЫЙ HTTPS API ПРОВЕРЕН</b>\n"
-            f"<code>{tunnel_url}</code>\n"
-            "✅ DNS разрешается, TLS установлен, /v1/health отвечает корректно.\n"
-            "<i>Адрес временный и изменится после перезапуска туннеля.</i>"
-        )
+        persistent_ready = await asyncio.to_thread(publish_origin_to_worker, tunnel_url)
+        if persistent_ready:
+            message = (
+                "🔐 <b>ПОСТОЯННЫЙ HTTPS API ОБНОВЛЁН</b>\\n"
+                "<code>https://aviv-astra-api.maksimlevchenko329.workers.dev</code>\\n"
+                "✅ Адрес Quick Tunnel проверен и опубликован в Cloudflare Worker."
+            )
+        else:
+            message = (
+                "⚠️ <b>ВРЕМЕННЫЙ HTTPS API РАБОТАЕТ</b>\\n"
+                f"<code>{tunnel_url}</code>\\n"
+                "❗ Постоянный адрес не обновлён. Проверь CLOUDFLARE_ORIGIN_UPDATE_SECRET."
+            )
     else:
         message = (
-            "⚠️ <b>HTTPS API НЕ ПОДТВЕРЖДЁН</b>\n"
-            "Cloudflare выдал адрес, но публичный DNS/HTTPS и /v1/health "
-            "не прошли проверку за 15 минут. Адрес не отправлен, чтобы "
-            "приложение не подключалось к неработающему хосту. Проверь логи туннеля."
-        )
     for owner_id in OWNER_USER_IDS:
         try:
             await app.bot.send_message(chat_id=owner_id, text=message)

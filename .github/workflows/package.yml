@@ -20,18 +20,32 @@ jobs:
         run: python -m compileall -q .
       - name: Package bot
         id: package
+        shell: bash
         run: |
+          set -euo pipefail
           VERSION="$(sed -n 's/^PROJECT_VERSION = os.getenv("PROJECT_VERSION", "\([^"]*\)").*/\1/p' config.py)"
           if [ -z "$VERSION" ]; then
             echo "Could not read PROJECT_VERSION from config.py" >&2
             exit 1
           fi
           ARCHIVE="Aviv-Astra-Bot-v${VERSION}.zip"
-          zip -r "$RUNNER_TEMP/$ARCHIVE" . \
-            -x ".git/*" ".github/*" "data" "data/*" ".env*" "*/.env*" "__pycache__/*" "*/__pycache__/*" "*.pyc"
+          STAGE="$RUNNER_TEMP/aviv-astra-package"
+          mkdir -p "$STAGE"
+          git archive HEAD | tar -x -C "$STAGE"
+          cd "$STAGE"
+          shopt -s dotglob nullglob
+          zip -r "$RUNNER_TEMP/$ARCHIVE" * \
+            -x ".git/*" ".github/*" "data" "data/*" ".env" ".env.*" "*/.env" "*/.env.*" "__pycache__/*" "*/__pycache__/*" "*.pyc"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "archive_name=$ARCHIVE" >> "$GITHUB_OUTPUT"
           echo "archive_path=$RUNNER_TEMP/$ARCHIVE" >> "$GITHUB_OUTPUT"
+      - name: Upload flat ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aviv-Astra-Bot-v${{ steps.package.outputs.version }}
+          path: ${{ steps.package.outputs.archive_path }}
+          if-no-files-found: error
+          retention-days: 7
       - name: Publish bot ZIP prerelease
         if: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/heads/feature/') }}
         uses: softprops/action-gh-release@v2

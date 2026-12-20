@@ -782,3 +782,65 @@ def start_api_server() -> None:
 
 from functions.app_management import router as app_management_router
 app.include_router(app_management_router)
+
+
+class SendConversationMessage(BaseModel):
+    text: str = Field(min_length=1, max_length=4096)
+    reply_to_message_id: int | None = Field(default=None, ge=1)
+
+
+@app.post("/v1/conversations/{connection_id}/{chat_id}/messages")
+def send_conversation_message(
+    connection_id: str, chat_id: int, payload: SendConversationMessage,
+    session: dict = Depends(current_session),
+):
+    """Send a text reply through an authorized Telegram Business connection."""
+    text = payload.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Сообщение не может быть пустым.")
+    with db() as conn:
+        connection = conn.execute(
+            "SELECT owner_user_id, is_enabled, rights_json FROM business_connections WHERE connection_id=?",
+            (connection_id,),
+        ).fetchone()
+    if not connection or (
+        session["role"] != "owner" and connection["owner_user_id"] != session["user_id"]
+    ):
+        raise HTTPException(status_code=404, detail="Подключение не найдено.")
+    if not connection["is_enabled"]:
+        raise HTTPException(status_code=409, detail="Подключение Секретаря отключено.")
+    try:
+        rights = json.loads(connection["rights_json"] or "{}")
+    except (TypeError, ValueError):
+        rights = {}
+    if not rights.get("can_reply", False):
+        raise HTTPException(status_code=403, detail="У бота нет права отвечать в этом чате. Проверь права Business-подключения.")
+    if not BOT_TOKEN:
+        raise HTTPException(status_code=503, detail="Telegram Bot API не настроен.")
+    telegram_payload = {
+        "business_connection_id": connection_id,
+        "chat_id": chat_id,
+        "text": text,
+    }
+    if payload.reply_to_message_id is not None:
+        telegram_payload["reply_parameters"] = {
+            "message_id": payload.reply_to_message_id,
+            "allow_sending_without_reply": True,
+        }
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+        data=json.dumps(telegram_payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except Exception as error:
+        logger.exception("Telegram Business sendMessage failed")
+        raise HTTPException(status_code=502, detail="Telegram не смог отправить сообщение.") from error
+    if not result.get("ok"):
+        description = str(result.get("description") or "Telegram отклонил отправку.")
+        raise HTTPException(status_code=502, detail=description[:300])
+    message = result.get("result") or {}
+    return {"ok": True, "message_id": message.get("message_id"), "date": message.get("date")}

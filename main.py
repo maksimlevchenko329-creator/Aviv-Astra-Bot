@@ -20,6 +20,7 @@ from functions.user import handle_menu_callback
 from functions.logger import handle_update as handle_business_update
 from functions.api import API_ENABLED, API_PORT, start_api_server
 from functions.tunnel import start_quick_tunnel, wait_for_public_url, publish_origin_to_worker
+from functions.supabase_gateway import publish_origin_to_supabase
 
 logging.basicConfig(
     level=LOG_LEVEL,
@@ -54,22 +55,30 @@ def format_uptime(seconds: float) -> str:
 
 
 async def notify_tunnel_ready(app: Application) -> None:
-    """Verify Quick Tunnel and publish it to the persistent Cloudflare Worker."""
+    """Verify Quick Tunnel and publish it to Supabase, retaining Cloudflare fallback."""
     tunnel_url = await asyncio.to_thread(wait_for_public_url, 900.0, 5.0)
     if tunnel_url:
-        persistent_ready = await asyncio.to_thread(publish_origin_to_worker, tunnel_url)
-        if persistent_ready:
+        supabase_ready = await asyncio.to_thread(publish_origin_to_supabase, tunnel_url)
+        if supabase_ready:
             message = (
-                "🔐 <b>ПОСТОЯННЫЙ HTTPS API ОБНОВЛЁН</b>\n"
-                "<code>https://aviv-astra-api.maksimlevchenko329.workers.dev</code>\n"
-                "✅ Адрес Quick Tunnel проверен и опубликован в Cloudflare Worker."
+                "🔐 <b>ПОСТОЯННЫЙ HTTPS API SUPABASE ОБНОВЛЁН</b>\n"
+                "<code>https://stdvjnekembqvgwrbesx.supabase.co/functions/v1/gateway</code>\n"
+                "✅ Quick Tunnel проверен и опубликован в новом шлюзе."
             )
         else:
-            message = (
-                "⚠️ <b>ВРЕМЕННЫЙ HTTPS API РАБОТАЕТ</b>\n"
-                f"<code>{tunnel_url}</code>\n"
-                "❗ Постоянный адрес не обновлён. Проверь CLOUDFLARE_ORIGIN_UPDATE_SECRET."
-            )
+            cloudflare_ready = await asyncio.to_thread(publish_origin_to_worker, tunnel_url)
+            if cloudflare_ready:
+                message = (
+                    "⚠️ <b>SUPABASE GATEWAY НЕ ОБНОВЛЁН</b>\n"
+                    "Старый Cloudflare Worker остался резервным адресом.\n"
+                    "Проверь SUPABASE_GATEWAY_UPDATE_TOKEN."
+                )
+            else:
+                message = (
+                    "⚠️ <b>ВРЕМЕННЫЙ HTTPS API РАБОТАЕТ</b>\n"
+                    f"<code>{tunnel_url}</code>\n"
+                    "❗ Постоянные шлюзы не обновлены. Проверь настройки токенов."
+                )
     else:
         message = (
             "⚠️ <b>HTTPS API НЕ ПОДТВЕРЖДЁН</b>\n"

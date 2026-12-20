@@ -143,6 +143,59 @@ def start_quick_tunnel(port: int, api_enabled: bool = True) -> None:
         logger.exception("Could not start Cloudflare Quick Tunnel; the Telegram bot will continue.")
 
 
+
+def publish_origin_to_worker(base_url: str) -> bool:
+    """Publish a verified Quick Tunnel origin to the persistent Cloudflare Worker."""
+    worker_url = os.getenv(
+        "CLOUDFLARE_WORKER_API_URL",
+        "https://aviv-astra-api.maksimlevchenko329.workers.dev",
+    ).strip().rstrip("/")
+    secret = os.getenv("CLOUDFLARE_ORIGIN_UPDATE_SECRET", "").strip()
+    if not secret:
+        logger.error("Persistent API origin was not updated: CLOUDFLARE_ORIGIN_UPDATE_SECRET is missing.")
+        return False
+    if not valid_public_tunnel_url(base_url):
+        logger.error("Refusing to publish an invalid Quick Tunnel URL.")
+        return False
+    payload = json.dumps({"url": base_url}).encode("utf-8")
+    request = urllib.request.Request(
+        worker_url + "/_internal/origin",
+        data=payload,
+        headers={
+            "Authorization": "Bearer " + secret,
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "Cache-Control": "no-store",
+        },
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=15) as response:
+            result = json.loads(response.read().decode("utf-8"))
+            if response.status == 200 and result.get("ok") is True and result.get("updated") is True:
+                logger.info("Persistent Cloudflare Worker origin updated successfully.")
+                return True
+            logger.error("Cloudflare Worker rejected origin update (HTTP %s).", response.status)
+    except (OSError, urllib.error.URLError, urllib.error.HTTPError, TimeoutError, ValueError):
+        logger.exception("Could not update persistent Cloudflare Worker origin.")
+    return False
+
+
+def valid_public_tunnel_url(value: str) -> bool:
+    if not isinstance(value, str) or len(value) > 200:
+        return False
+    try:
+        parsed = __import__("urllib.parse", fromlist=["urlparse"]).urlparse(value)
+        return (
+            parsed.scheme == "https"
+            and bool(re.fullmatch(r"[a-z0-9-]+\\.trycloudflare\\.com", parsed.hostname or "", re.I))
+            and not parsed.username and not parsed.password and not parsed.port
+            and parsed.path in ("", "/") and not parsed.query and not parsed.fragment
+        )
+    except ValueError:
+        return False
+
+
 def get_public_url() -> str | None:
     """Return latest Cloudflare hostname even before public readiness verification."""
     with _lock:

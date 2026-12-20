@@ -844,3 +844,134 @@ def send_conversation_message(
         raise HTTPException(status_code=502, detail=description[:300])
     message = result.get("result") or {}
     return {"ok": True, "message_id": message.get("message_id"), "date": message.get("date")}
+
+
+class EditConversationMessage(BaseModel):
+    text: str = Field(min_length=1, max_length=4096)
+
+
+class DeleteConversationMessage(BaseModel):
+    message_id: int = Field(ge=1)
+
+
+def _call_telegram_business(method: str, payload: dict) -> dict:
+    if not BOT_TOKEN:
+        raise HTTPException(status_code=503, detail="Telegram Bot API не настроен.")
+    request = urllib.request.Request(
+        f"https://api.telegram.org/bot{BOT_TOKEN}/{method}",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            result = json.loads(response.read().decode("utf-8"))
+    except Exception as error:
+        logger.exception("Telegram Business %s failed", method)
+        raise HTTPException(status_code=502, detail="Telegram не смог выполнить операцию.") from error
+    if not result.get("ok"):
+        raise HTTPException(status_code=502, detail=str(result.get("description") or "Telegram отклонил операцию.")[:300])
+    return result.get("result") or {}
+
+
+@app.patch("/v1/conversations/{connection_id}/{chat_id}/messages/{message_id}")
+def edit_conversation_message(
+    connection_id: str, chat_id: int, message_id: int, payload: EditConversationMessage,
+    session: dict = Depends(current_session),
+):
+    text = payload.text.strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="Текст сообщения не может быть пустым.")
+    with db() as conn:
+        row = conn.execute("""
+            SELECT m.*, bc.owner_user_id, bc.is_enabled, bc.rights_json
+            FROM messages m JOIN business_connections bc USING(connection_id)
+            WHERE m.connection_id=? AND m.chat_id=? AND m.message_id=?
+        """, (connection_id, chat_id, message_id)).fetchone()
+    if not row or (session["role"] != "owner" and row["owner_user_id"] != session["user_id"]):
+        raise HTTPException(status_code=404, detail="Сообщение не найдено.")
+    if not row["is_enabled"]:
+        raise HTTPException(status_code=409, detail="Подключение Секретаря отключено.")
+    if row["sender_id"] != row["owner_user_id"]:
+        raise HTTPException(status_code=403, detail="Можно редактировать только собственные сообщения.")
+    if row["is_deleted"] or row["message_type"] != "text":
+        raise HTTPException(status_code=409, detail="Редактирование доступно только для неудалённых текстовых сообщений.")
+    try:
+        rights = json.loads(row["rights_json"] or "{}")
+    except (TypeError, ValueError):
+        rights = {}
+    if not rights.get("can_reply", False):
+        raise HTTPException(status_code=403, detail="У бота нет права редактировать сообщения.")
+    try:
+        created = datetime.fromisoformat(row["created_at"])
+        if created.tzinfo is None:
+            created = created.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - created > timedelta(hours=48):
+            raise HTTPException(status_code=409, detail="Telegram разрешает редактировать такое бизнес-сообщение только в течение 48 часов.")
+    except ValueError:
+        raise HTTPException(status_code=409, detail="Не удалось проверить возраст сообщения.")
+    edited = _call_telegram_business("editMessageText", {
+        "business_connection_id": connection_id,
+        "chat_id": chat_id,
+        "message_id": message_id,
+        "text": text,
+    })
+    snapshot = json.dumps(edited, ensure_ascii=False)
+    now = datetime.now(timezone.utc).isoformat()
+    with db() as conn:
+        latest = conn.execute(
+            "SELECT version_count FROM messages WHERE connection_id=? AND chat_id=? AND message_id=?",
+            (connection_id, chat_id, message_id),
+        ).fetchone()
+        version = int(latest["version_count"]) + 1
+        conn.execute("""
+            UPDATE messages SET current_text=?, current_json=?, version_count=?,
+                updated_at=? WHERE connection_id=? AND chat_id=? AND message_id=?
+        """, (text, snapshot, version, now, connection_id, chat_id, message_id))
+        conn.execute("""
+            INSERT OR IGNORE INTO message_versions(
+                connection_id,chat_id,message_id,version_number,update_id,
+                message_json,message_text,message_type,recorded_at
+            ) VALUES(?,?,?,?,NULL,?,?,?,?)
+        """, (connection_id, chat_id, message_id, version, snapshot, text, "text", now))
+    return {"ok": True, "message_id": message_id, "version": version}
+
+
+@app.delete("/v1/conversations/{connection_id}/{chat_id}/messages/{message_id}")
+def delete_conversation_message(
+    connection_id: str, chat_id: int, message_id: int,
+    session: dict = Depends(current_session),
+):
+    with db() as conn:
+        row = conn.execute("""
+            SELECT m.sender_id, m.is_deleted, bc.owner_user_id, bc.is_enabled, bc.rights_json
+            FROM messages m JOIN business_connections bc USING(connection_id)
+            WHERE m.connection_id=? AND m.chat_id=? AND m.message_id=?
+        """, (connection_id, chat_id, message_id)).fetchone()
+    if not row or (session["role"] != "owner" and row["owner_user_id"] != session["user_id"]):
+        raise HTTPException(status_code=404, detail="Сообщение не найдено.")
+    if row["is_deleted"]:
+        return {"ok": True, "already_deleted": True}
+    if not row["is_enabled"]:
+        raise HTTPException(status_code=409, detail="Подключение Секретаря отключено.")
+    try:
+        rights = json.loads(row["rights_json"] or "{}")
+    except (TypeError, ValueError):
+        rights = {}
+    own_message = row["sender_id"] == row["owner_user_id"]
+    permitted = rights.get("can_delete_all_messages", False) or (
+        own_message and rights.get("can_delete_sent_messages", False)
+    )
+    if not permitted:
+        raise HTTPException(status_code=403, detail="У бота нет права удалять это сообщение.")
+    _call_telegram_business("deleteBusinessMessages", {
+        "business_connection_id": connection_id,
+        "chat_id": chat_id,
+        "message_ids": [message_id],
+    })
+    with db() as conn:
+        conn.execute("""
+            UPDATE messages SET is_deleted=1, updated_at=?
+            WHERE connection_id=? AND chat_id=? AND message_id=?
+        """, (datetime.now(timezone.utc).isoformat(), connection_id, chat_id, message_id))
+    return {"ok": True, "message_id": message_id}

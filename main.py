@@ -61,16 +61,16 @@ async def notify_tunnel_ready(app: Application) -> None:
         if worker_published:
             worker_url = os.getenv("AVIV_ASTRA_WORKER_URL", "").strip().rstrip("/")
             message = (
-                "🔐 <b>ПОСТОЯННЫЙ HTTPS API ГОТОВ</b>\\n"
-                f"<code>{worker_url}</code>\\n"
-                "✅ Quick Tunnel проверен и его адрес опубликован автоматически.\\n"
+                "🔐 <b>ПОСТОЯННЫЙ HTTPS API ГОТОВ</b>\n"
+                f"<code>{worker_url}</code>\n"
+                "✅ Quick Tunnel проверен и его адрес опубликован автоматически.\n"
                 "<i>Desktop может использовать постоянный адрес Worker.</i>"
             )
         else:
             message = (
-                "🔐 <b>ПУБЛИЧНЫЙ HTTPS API ПРОВЕРЕН</b>\\n"
-                f"<code>{tunnel_url}</code>\\n"
-                "⚠️ Постоянный адрес Worker пока не настроен или не принял обновление.\\n"
+                "🔐 <b>ПУБЛИЧНЫЙ HTTPS API ПРОВЕРЕН</b>\n"
+                f"<code>{tunnel_url}</code>\n"
+                "⚠️ Постоянный адрес Worker пока не настроен или не принял обновление.\n"
                 "<i>Проверь AVIV_ASTRA_WORKER_URL и ORIGIN_UPDATE_SECRET в настройках хостинга.</i>"
             )
     else:

@@ -10,7 +10,7 @@ from fastapi.responses import Response
 from pydantic import BaseModel, Field
 
 from config import BOT_TOKEN, OWNER_USER_IDS
-from functions.api import require_owner
+from functions.api import current_session, require_owner
 from functions.database import db, ensure_user, update_user, log_moderation, now_iso
 
 logger = logging.getLogger("Aviv Astra.AppManagement")
@@ -57,6 +57,15 @@ def _business_call(method: str, payload: dict) -> None:
     if not result.get("ok"):
         raise HTTPException(status_code=400, detail=result.get("description", "Telegram rejected the request."))
     return result.get("result")
+
+
+class ConversationMessageCreate(BaseModel):
+    text: str = Field(min_length=1, max_length=4096)
+    reply_to_message_id: int | None = Field(default=None, gt=0)
+
+
+class ConversationMessageEdit(BaseModel):
+    text: str = Field(min_length=1, max_length=4096)
 
 
 class ModerationEntry(BaseModel):
@@ -367,3 +376,95 @@ async def upload_profile_photo(
         f"Стало: <b>{'фото установлено' if new_photo_exists else 'фото отсутствует'}</b>"
     )
     return {"ok": True}
+
+def _authorized_business_connection(connection_id: str, session: dict) -> dict:
+    with db() as conn:
+        row = conn.execute(
+            "SELECT owner_user_id, is_enabled, rights_json FROM business_connections WHERE connection_id=?",
+            (connection_id,),
+        ).fetchone()
+    if not row or (session.get("role") != "owner" and row["owner_user_id"] != session.get("user_id")):
+        raise HTTPException(status_code=404, detail="Подключение не найдено.")
+    if not row["is_enabled"]:
+        raise HTTPException(status_code=409, detail="Подключение Telegram Business отключено.")
+    try:
+        rights = json.loads(row["rights_json"] or "{}")
+    except (TypeError, ValueError):
+        rights = {}
+    return {"owner_user_id": int(row["owner_user_id"]), "rights": rights}
+
+
+@router.post("/conversations/{connection_id}/{chat_id}/messages")
+def send_conversation_message(
+    connection_id: str,
+    chat_id: int,
+    payload: ConversationMessageCreate,
+    session: dict = Depends(current_session),
+):
+    connection = _authorized_business_connection(connection_id, session)
+    if not connection["rights"].get("can_reply"):
+        raise HTTPException(status_code=403, detail="В Telegram не выдано право отвечать на сообщения.")
+    request_payload = {
+        "business_connection_id": connection_id,
+        "chat_id": chat_id,
+        "text": payload.text.strip(),
+    }
+    if payload.reply_to_message_id is not None:
+        request_payload["reply_parameters"] = {"message_id": payload.reply_to_message_id}
+    result = _business_call("sendMessage", request_payload)
+    return {"ok": True, "message": result}
+
+
+@router.patch("/conversations/{connection_id}/{chat_id}/messages/{message_id}")
+def edit_conversation_message(
+    connection_id: str,
+    chat_id: int,
+    message_id: int,
+    payload: ConversationMessageEdit,
+    session: dict = Depends(current_session),
+):
+    connection = _authorized_business_connection(connection_id, session)
+    if not connection["rights"].get("can_reply"):
+        raise HTTPException(status_code=403, detail="В Telegram не выдано право редактировать сообщения.")
+    with db() as conn:
+        row = conn.execute(
+            "SELECT sender_id FROM messages WHERE connection_id=? AND chat_id=? AND message_id=?",
+            (connection_id, chat_id, message_id),
+        ).fetchone()
+    if not row or int(row["sender_id"] or 0) != connection["owner_user_id"]:
+        raise HTTPException(status_code=403, detail="Можно редактировать только сообщения, отправленные от имени владельца.")
+    result = _business_call("editMessageText", {
+        "business_connection_id": connection_id,
+        "chat_id": chat_id,
+        "message_id": message_id,
+        "text": payload.text.strip(),
+    })
+    return {"ok": True, "message": result}
+
+
+@router.delete("/conversations/{connection_id}/{chat_id}/messages/{message_id}")
+def delete_conversation_message(
+    connection_id: str,
+    chat_id: int,
+    message_id: int,
+    session: dict = Depends(current_session),
+):
+    connection = _authorized_business_connection(connection_id, session)
+    with db() as conn:
+        row = conn.execute(
+            "SELECT sender_id FROM messages WHERE connection_id=? AND chat_id=? AND message_id=?",
+            (connection_id, chat_id, message_id),
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Сообщение не найдено.")
+    is_owner_message = int(row["sender_id"] or 0) == connection["owner_user_id"]
+    required_right = "can_delete_sent_messages" if is_owner_message else "can_delete_all_messages"
+    if not connection["rights"].get(required_right):
+        raise HTTPException(status_code=403, detail="В Telegram не выдано право удалять это сообщение.")
+    result = _business_call("deleteBusinessMessages", {
+        "business_connection_id": connection_id,
+        "chat_id": chat_id,
+        "message_ids": [message_id],
+    })
+    return {"ok": bool(result) if isinstance(result, bool) else True}
+

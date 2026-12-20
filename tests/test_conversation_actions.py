@@ -36,12 +36,12 @@ class ConversationActionTests(unittest.TestCase):
         api.app.dependency_overrides[api.current_session] = lambda: {
             "platform": "desktop", "user_id": 9001, "role": "owner"
         }
-        self.business_call = patch.object(app_management, "_business_call", return_value={"message_id": 999})
-        self.business_call.start()
+        self.business_call_patch = patch.object(app_management, "_business_call", return_value={"message_id": 999})
+        self.business_call = self.business_call_patch.start()
         self.client = TestClient(api.app)
 
     def tearDown(self):
-        self.business_call.stop()
+        self.business_call_patch.stop()
         api.app.dependency_overrides.clear()
         api.app.dependency_overrides.update(self.overrides)
         self.db_patch.stop()

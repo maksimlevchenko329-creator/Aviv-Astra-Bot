@@ -22,6 +22,8 @@ Aviv Astra is a Telegram assistant with registration approval, access moderation
    - `API_HOST` - API bind address; default `0.0.0.0`.
    - `API_PORT` - API port; default `8000`; hosting `PORT` takes precedence.
    - `CLOUDFLARE_TUNNEL_ENABLED` - enable the HTTPS Quick Tunnel; default `1`.
+   - `AVIV_ASTRA_WORKER_URL` - stable Cloudflare Worker base URL, without a trailing slash.
+   - `ORIGIN_UPDATE_SECRET` - secret matching the Worker secret of the same name. Set it only in the hosting environment; never commit its value.
 5. Keep both the SQLite database and `MEDIA_DIR` on persistent storage. Back up the entire `data/` directory; it contains the message archive and downloaded media.
 6. Start the bot and check its startup notification and hosting logs.
 
@@ -33,7 +35,7 @@ At startup, the bot launches the management API and, when enabled, a Cloudflare 
 
 Pairing codes are single-use and expire after five minutes. App session tokens are stored hashed in the bot database; the Android app protects its session token with Android Keystore. API data endpoints require a valid bearer session.
 
-Cloudflare Quick Tunnels are intended for testing and development. They have no uptime guarantee, and their hostname changes when a new tunnel is created. After a bot restart, update the API URL in the app if it changed.
+Cloudflare Quick Tunnels are intended for testing and development. They have no uptime guarantee, and their hostname changes when a new tunnel is created. After a bot restart, the bot publishes the newly verified Quick Tunnel origin to the stable Worker automatically. The Desktop client uses the Worker URL; the Worker stores only the current origin in KV and proxies `/v1/*` requests. The Worker does not keep the bot online: the Kerit host and Quick Tunnel must still be running.
 
 ## Windows Desktop pairing
 

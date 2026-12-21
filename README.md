@@ -31,7 +31,7 @@ Do not overwrite the live `.env` or database when replacing application files. T
 
 ## Android app connection
 
-At startup, the bot launches the management API and, when enabled, a Cloudflare Quick Tunnel. The verified tunnel URL is sent to the owner. Paste the current HTTPS address into the app, send `/linkapp` to the bot, and enter the one-time code.
+At startup, the bot launches the management API and, when enabled, a Cloudflare Quick Tunnel. After DNS, TLS and `/v1/health` checks pass, the bot publishes the current tunnel origin to the Supabase Gateway. Android and Desktop connect through the permanent Supabase URL automatically; no temporary tunnel URL needs to be pasted. To pair Android, send `/linkapp` to the bot and enter the one-time code.
 
 Pairing codes are single-use and expire after five minutes. App session tokens are stored hashed in the bot database; the Android app protects its session token with Android Keystore. API data endpoints require a valid bearer session.
 

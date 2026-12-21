@@ -1,6 +1,6 @@
 # 🌌 Aviv Astra
 
-**Project version:** 3.36.107  
+**Project version:** 3.36.108  
 **Runtime:** Python 3.12 / python-telegram-bot 22.8  
 **Hosting target:** Kerit Cloud
 
@@ -9,12 +9,12 @@ Aviv Astra is a Telegram assistant with registration approval, access moderation
 ## Deployment
 
 1. Use Python 3.12.
-2. Upload the contents of the verified bot ZIP or deploy the repository. After the release branch is built, the stable package is published as `bot-v3.36.107` in GitHub Releases; upload that ZIP to Kerit Cloud.
+2. Upload the contents of the verified bot ZIP or deploy the repository. After the release branch is built, the stable package is published as `bot-v3.36.108` in GitHub Releases; upload that ZIP to Kerit Cloud.
 3. Set the start command to `python -u main.py`.
 4. Configure these environment variables in the hosting panel:
    - `BOT_TOKEN` - token from @BotFather.
    - `OWNER_USER_IDS` - comma-separated Telegram IDs of owners.
-   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `3.36.107`.
+   - `PROJECT_VERSION` - shared version displayed by the bot and app; for this release: `3.36.108`.
    - `DB_PATH` - optional SQLite path; default `data/aviv_astra.sqlite3`.
    - `MEDIA_DIR` - temporary cloud media staging directory; default `data/media`.
    - `LOG_LEVEL` - optional logging level; default `INFO`.
@@ -22,8 +22,8 @@ Aviv Astra is a Telegram assistant with registration approval, access moderation
    - `API_HOST` - API bind address; default `0.0.0.0`.
    - `API_PORT` - API port; default `8000`; hosting `PORT` takes precedence.
    - `CLOUDFLARE_TUNNEL_ENABLED` - enable the HTTPS Quick Tunnel; default `1`.
-   - `AVIV_ASTRA_WORKER_URL` - stable Cloudflare Worker base URL, without a trailing slash.
-   - `ORIGIN_UPDATE_SECRET` - secret matching the Worker secret of the same name. Set it only in the hosting environment; never commit its value.
+   - `AVIV_ASTRA_WORKER_URL` - stable Cloudflare Supabase Gateway base URL, without a trailing slash.
+   - `ORIGIN_UPDATE_SECRET` - secret matching the Supabase Gateway secret of the same name. Set it only in the hosting environment; never commit its value.
 5. Keep both the SQLite database and `MEDIA_DIR` on persistent storage. Back up the entire `data/` directory; it contains the message archive and downloaded media.
 6. Start the bot and check its startup notification and hosting logs.
 
@@ -35,7 +35,7 @@ At startup, the bot launches the management API and, when enabled, a Cloudflare 
 
 Pairing codes are single-use and expire after five minutes. App session tokens are stored hashed in the bot database; the Android app protects its session token with Android Keystore. API data endpoints require a valid bearer session.
 
-Cloudflare Quick Tunnels are intended for testing and development. They have no uptime guarantee, and their hostname changes when a new tunnel is created. After a bot restart, the bot publishes the newly verified Quick Tunnel origin to the stable Worker automatically. The Desktop client uses the Worker URL; the Worker stores only the current origin in KV and proxies `/v1/*` requests. The Worker does not keep the bot online: the Kerit host and Quick Tunnel must still be running.
+Cloudflare Quick Tunnels are intended for testing and development. They have no uptime guarantee, and their hostname changes when a new tunnel is created. After a bot restart, the bot publishes the newly verified Quick Tunnel origin to the stable Supabase Gateway automatically. The Desktop client uses the Supabase Gateway URL; the Supabase Gateway stores only the current origin in KV and proxies `/v1/*` requests. The Supabase Gateway does not keep the bot online: the Kerit host and Quick Tunnel must still be running.
 
 ## Windows Desktop pairing
 
@@ -126,4 +126,4 @@ Never commit live `.env` files, bot tokens, or signing secrets. Restrict access 
 
 ## Project version
 
-The shared Aviv Astra project patch is **3.36.107**.
+The shared Aviv Astra project patch is **3.36.108**.

@@ -61,20 +61,20 @@ async def notify_tunnel_ready(app: Application) -> None:
         published = await asyncio.to_thread(publish_origin_to_supabase, tunnel_url)
         if published:
             message = (
-                "🔐 <b>ПОСТОЯННЫЙ HTTPS API SUPABASE ОБНОВЛЁН</b>\\n"
-                "<code>https://stdvjnekembqvgwrbesx.supabase.co/functions/v1/gateway</code>\\n"
+                "🔐 <b>ПОСТОЯННЫЙ HTTPS API SUPABASE ОБНОВЛЁН</b>\n"
+                "<code>https://stdvjnekembqvgwrbesx.supabase.co/functions/v1/gateway</code>\n"
                 "✅ Проверенный origin успешно опубликован в постоянном шлюзе."
             )
         else:
             message = (
-                "⚠️ <b>SUPABASE GATEWAY НЕ ОБНОВЛЁН</b>\\n"
-                "Публичный origin проверен, но шлюз не принял обновление.\\n"
+                "⚠️ <b>SUPABASE GATEWAY НЕ ОБНОВЛЁН</b>\n"
+                "Публичный origin проверен, но шлюз не принял обновление.\n"
                 "Проверь SUPABASE_GATEWAY_UPDATE_TOKEN и SUPABASE_GATEWAY_API_URL."
             )
     else:
         message = (
-            "⚠️ <b>HTTPS API НЕ ПОДТВЕРЖДЁН</b>\\n"
-            "Cloudflare Quick Tunnel не прошёл проверку DNS/HTTPS и /v1/health.\\n"
+            "⚠️ <b>HTTPS API НЕ ПОДТВЕРЖДЁН</b>\n"
+            "Cloudflare Quick Tunnel не прошёл проверку DNS/HTTPS и /v1/health.\n"
             "Адрес не опубликован в Supabase Gateway."
         )
     for owner_id in OWNER_USER_IDS:

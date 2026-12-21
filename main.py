@@ -19,7 +19,8 @@ from functions.router import COMMANDS, handle_message, unknown_command
 from functions.user import handle_menu_callback
 from functions.logger import handle_update as handle_business_update
 from functions.api import API_ENABLED, API_PORT, start_api_server
-from functions.tunnel import start_quick_tunnel, wait_for_public_url, publish_origin_to_worker
+from functions.tunnel import start_quick_tunnel, wait_for_public_url
+from functions.supabase_gateway import publish_origin_to_supabase
 
 logging.basicConfig(
     level=LOG_LEVEL,
@@ -54,31 +55,27 @@ def format_uptime(seconds: float) -> str:
 
 
 async def notify_tunnel_ready(app: Application) -> None:
-    """Notify owners only after the public hostname and API health endpoint work."""
+    """Publish the verified Quick Tunnel origin to the permanent Supabase gateway."""
     tunnel_url = await asyncio.to_thread(wait_for_public_url, 900.0, 5.0)
     if tunnel_url:
-        worker_published = await asyncio.to_thread(publish_origin_to_worker, tunnel_url)
-        if worker_published:
-            worker_url = os.getenv("AVIV_ASTRA_WORKER_URL", "").strip().rstrip("/")
+        published = await asyncio.to_thread(publish_origin_to_supabase, tunnel_url)
+        if published:
             message = (
-                "🔐 <b>ПОСТОЯННЫЙ HTTPS API ГОТОВ</b>\n"
-                f"<code>{worker_url}</code>\n"
-                "✅ Quick Tunnel проверен и его адрес опубликован автоматически.\n"
-                "<i>Desktop может использовать постоянный адрес Worker.</i>"
+                "🔐 <b>ПОСТОЯННЫЙ HTTPS API SUPABASE ОБНОВЛЁН</b>\\n"
+                "<code>https://stdvjnekembqvgwrbesx.supabase.co/functions/v1/gateway</code>\\n"
+                "✅ Проверенный origin успешно опубликован в постоянном шлюзе."
             )
         else:
             message = (
-                "🔐 <b>ПУБЛИЧНЫЙ HTTPS API ПРОВЕРЕН</b>\n"
-                f"<code>{tunnel_url}</code>\n"
-                "⚠️ Постоянный адрес Worker пока не настроен или не принял обновление.\n"
-                "<i>Проверь AVIV_ASTRA_WORKER_URL и ORIGIN_UPDATE_SECRET в настройках хостинга.</i>"
+                "⚠️ <b>SUPABASE GATEWAY НЕ ОБНОВЛЁН</b>\\n"
+                "Публичный origin проверен, но шлюз не принял обновление.\\n"
+                "Проверь SUPABASE_GATEWAY_UPDATE_TOKEN и SUPABASE_GATEWAY_API_URL."
             )
     else:
         message = (
-            "⚠️ <b>HTTPS API НЕ ПОДТВЕРЖДЁН</b>\n"
-            "Cloudflare выдал адрес, но публичный DNS/HTTPS и /v1/health "
-            "не прошли проверку за 15 минут. Адрес не отправлен, чтобы "
-            "приложение не подключалось к неработающему хосту. Проверь логи туннеля."
+            "⚠️ <b>HTTPS API НЕ ПОДТВЕРЖДЁН</b>\\n"
+            "Cloudflare Quick Tunnel не прошёл проверку DNS/HTTPS и /v1/health.\\n"
+            "Адрес не опубликован в Supabase Gateway."
         )
     for owner_id in OWNER_USER_IDS:
         try:

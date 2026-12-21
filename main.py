@@ -19,7 +19,7 @@ from functions.router import COMMANDS, handle_message, unknown_command
 from functions.user import handle_menu_callback
 from functions.logger import handle_update as handle_business_update
 from functions.api import API_ENABLED, API_PORT, start_api_server
-from functions.tunnel import start_quick_tunnel, wait_for_public_url, publish_origin_to_worker
+from functions.tunnel import start_quick_tunnel, wait_for_public_url
 from functions.supabase_gateway import publish_origin_to_supabase
 
 logging.basicConfig(
@@ -55,35 +55,27 @@ def format_uptime(seconds: float) -> str:
 
 
 async def notify_tunnel_ready(app: Application) -> None:
-    """Verify Quick Tunnel and publish it to Supabase, retaining Cloudflare fallback."""
+    """Publish the verified Quick Tunnel origin to the permanent Supabase gateway."""
     tunnel_url = await asyncio.to_thread(wait_for_public_url, 900.0, 5.0)
     if tunnel_url:
-        supabase_ready = await asyncio.to_thread(publish_origin_to_supabase, tunnel_url)
-        if supabase_ready:
+        published = await asyncio.to_thread(publish_origin_to_supabase, tunnel_url)
+        if published:
             message = (
                 "🔐 <b>ПОСТОЯННЫЙ HTTPS API SUPABASE ОБНОВЛЁН</b>\n"
                 "<code>https://stdvjnekembqvgwrbesx.supabase.co/functions/v1/gateway</code>\n"
-                "✅ Quick Tunnel проверен и опубликован в новом шлюзе."
+                "✅ Проверенный origin успешно опубликован в постоянном шлюзе."
             )
         else:
-            cloudflare_ready = await asyncio.to_thread(publish_origin_to_worker, tunnel_url)
-            if cloudflare_ready:
-                message = (
-                    "⚠️ <b>SUPABASE GATEWAY НЕ ОБНОВЛЁН</b>\n"
-                    "Старый Cloudflare Worker остался резервным адресом.\n"
-                    "Проверь SUPABASE_GATEWAY_UPDATE_TOKEN."
-                )
-            else:
-                message = (
-                    "⚠️ <b>ВРЕМЕННЫЙ HTTPS API РАБОТАЕТ</b>\n"
-                    f"<code>{tunnel_url}</code>\n"
-                    "❗ Постоянные шлюзы не обновлены. Проверь настройки токенов."
-                )
+            message = (
+                "⚠️ <b>SUPABASE GATEWAY НЕ ОБНОВЛЁН</b>\n"
+                "Публичный origin проверен, но шлюз не принял обновление.\n"
+                "Проверь SUPABASE_GATEWAY_UPDATE_TOKEN и SUPABASE_GATEWAY_API_URL."
+            )
     else:
         message = (
             "⚠️ <b>HTTPS API НЕ ПОДТВЕРЖДЁН</b>\n"
-            "Cloudflare выдал адрес, но публичный DNS/HTTPS и /v1/health "
-            "не прошли проверку за 15 минут. Адрес не опубликован."
+            "Cloudflare Quick Tunnel не прошёл проверку DNS/HTTPS и /v1/health.\n"
+            "Адрес не опубликован в Supabase Gateway."
         )
     for owner_id in OWNER_USER_IDS:
         try:

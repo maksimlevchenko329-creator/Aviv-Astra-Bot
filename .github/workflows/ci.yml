@@ -29,6 +29,34 @@ jobs:
       - name: Unit tests
         run: python -m unittest discover -s tests -v
 
+      - name: Check Supabase gateway and upstream health
+        run: |
+          python - <<'PY'
+          import json
+          import urllib.error
+          import urllib.request
+
+          base = "https://stdvjnekembqvgwrbesx.supabase.co/functions/v1/gateway"
+          status_url = base + "/_internal/status"
+          with urllib.request.urlopen(status_url, timeout=20) as response:
+              status = json.loads(response.read().decode("utf-8"))
+              if response.status != 200 or status.get("ok") is not True or status.get("configured") is not True:
+                  raise SystemExit(f"Supabase gateway status check failed: {status}")
+              print("Supabase gateway is reachable and configured.")
+
+          health_url = base + "/v1/health"
+          try:
+              with urllib.request.urlopen(health_url, timeout=20) as response:
+                  health = json.loads(response.read().decode("utf-8"))
+                  if response.status == 200 and health.get("ok") is True:
+                      print("Upstream API health check passed.")
+                  else:
+                      print(f"Upstream API returned HTTP {response.status}: {health}")
+          except (OSError, urllib.error.URLError, urllib.error.HTTPError) as error:
+              print(f"Upstream API is not currently reachable through the gateway: {error}")
+          PY
+
+
       - name: Build and verify release ZIP
         id: package
         run: |
